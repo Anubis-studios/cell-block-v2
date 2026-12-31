@@ -60,19 +60,27 @@
   /* ---------- right side: chat, action pill, zone, hint, joystick ---------- */
   #rightHud { position:fixed; right:calc(12px + env(safe-area-inset-right));
     top:calc(10px + env(safe-area-inset-top)); z-index:6; display:flex;
-    flex-direction:column; align-items:flex-end; gap:8px; }
+    flex-direction:column; align-items:flex-end; gap:7px;
+    max-width:min(48vw,340px); pointer-events:none; }
+  #rightHud > * { flex:none; pointer-events:auto; }
   #shoutBtn { width:52px; height:52px; border-radius:50%; }
   #actionBtn { background:linear-gradient(160deg,#f59e0b,#d97706); color:#1a1206; border:none;
     border-radius:999px; padding:15px 26px; font-size:16px; font-weight:900;
     letter-spacing:.05em; cursor:pointer; box-shadow:0 12px 30px rgba(0,0,0,.55);
-    max-width:min(70vw,340px); }
+    max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    line-height:1.15; }
   #actionBtn:active { transform:scale(.97); }
   #zoneLabel { background:var(--card); border:1px solid var(--line); border-radius:999px;
     padding:6px 14px; font-size:13px; font-weight:800; letter-spacing:.1em;
-    text-transform:uppercase; color:var(--amber2); pointer-events:none; }
+    text-transform:uppercase; color:var(--amber2); pointer-events:none;
+    max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    line-height:1.15; }
   #zoneLabel:empty { display:none; }
-  #hint { color:rgba(238,242,249,.85); font-size:12px; font-weight:600; text-align:right;
-    text-shadow:0 2px 6px rgba(0,0,0,.9); pointer-events:none; }
+  #hint { color:rgba(238,242,249,.85); font-size:11px; font-weight:600; text-align:right;
+    text-shadow:0 2px 6px rgba(0,0,0,.9); pointer-events:none; max-width:100%;
+    line-height:1.3; transition:opacity .6s; }
+  #hint.faded { opacity:0; }
+  @media (orientation:landscape) and (max-height:430px) { #hint { display:none; } }
   #joyBase { position:fixed; right:calc(22px + env(safe-area-inset-right));
     bottom:calc(20px + env(safe-area-inset-bottom)); width:138px; height:138px;
     border-radius:50%; z-index:6; background:rgba(13,17,24,.45);
@@ -106,8 +114,27 @@
     color:var(--amber2); white-space:nowrap; overflow:hidden; }
   .railClose { width:42px; height:42px; border-radius:12px; border:1px solid var(--line);
     background:#1a2231; color:var(--txt); font-size:19px; font-weight:800; cursor:pointer; flex:none; }
-  .panelBody { flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px;
-    -webkit-overflow-scrolling:touch; touch-action:pan-y; }
+  .panelBody { flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px 30px;
+    -webkit-overflow-scrolling:touch; touch-action:pan-y; min-height:0;
+    scrollbar-width:thin; scrollbar-color:#f59e0b #141b28; }
+  .panelBody::-webkit-scrollbar { width:8px; }
+  .panelBody::-webkit-scrollbar-thumb { background:#b45309; border-radius:4px; }
+  .panelBody::-webkit-scrollbar-track { background:#141b28; }
+  .authCols { display:grid; grid-template-columns:1fr; gap:14px; }
+  .authCol { min-width:0; }
+  .authCol h3 { margin-top:0; }
+  @media (orientation:landscape) {
+    .authCols { grid-template-columns:1fr 1fr; align-items:start; }
+    .panelBody { padding:12px 16px 26px; }
+    .panel h2 { font-size:18px; }
+    .panel p { font-size:13px; margin-bottom:7px; }
+    .panel input[type="text"], .panel input[type="password"], .panel input[type="number"],
+    .panel textarea, .panel select { padding:9px 11px; margin-bottom:7px; }
+    .actBtn { min-height:44px; padding:10px 12px; }
+  }
+  /* Keyboard-safe: panel tracks the visual viewport height (JS sets --vvh). */
+  .panel { height:calc(var(--vvh, 100dvh) - 20px); }
+  #startOverlay { height:var(--vvh, 100dvh); }
   .panel h2 { font-size:20px; margin-bottom:6px; letter-spacing:.02em; }
   .panel h3 { font-size:13px; margin:16px 0 8px; color:var(--amber2);
     text-transform:uppercase; letter-spacing:.14em; }
@@ -220,9 +247,28 @@
   .startCard .tagline { color:var(--amber2); font-weight:850; letter-spacing:.16em;
     text-transform:uppercase; font-size:12px; margin-top:4px; }
   .startCard p { color:var(--mut); font-size:14px; line-height:1.55; margin:12px 0 16px; }
-  .startCard input[type="text"] { width:100%; background:#0b0f16; color:#fff; text-align:center;
-    border:1px solid #33415a; border-radius:11px; padding:13px; font-size:17px; font-weight:700;
-    user-select:text; -webkit-user-select:text; }
+  .startCard input[type="text"], .startCard input[type="password"] { width:100%;
+    background:#0b0f16; color:#fff; text-align:center;
+    border:1px solid #33415a; border-radius:11px; padding:12px; font-size:16px; font-weight:700;
+    user-select:text; -webkit-user-select:text; margin-bottom:9px; }
+  .startForm { display:flex; flex-direction:column; }
+  #guestBtn { background:none; border:none; color:var(--mut); font-size:13px; font-weight:700;
+    cursor:pointer; padding:10px 4px 0; text-decoration:underline; }
+  @media (orientation:landscape) and (max-height:480px) {
+    #startOverlay { padding:8px; align-items:flex-start; }
+    .startCard { width:min(96vw,540px); padding:13px 18px; }
+    .startCard h1 { font-size:25px; }
+    .startCard .tagline { font-size:10.5px; margin-top:2px; }
+    .startCard p { display:none; }
+    .startTabs { margin:10px 0 9px; }
+    .startTabs button { padding:9px; font-size:14px; }
+    .startCard input[type="text"], .startCard input[type="password"] {
+      padding:9px; font-size:15px; margin-bottom:7px; }
+    .swatches { margin:2px 0 9px; gap:8px; }
+    .swatch { width:31px; height:31px; }
+    #startBtn, #loginBtn { padding:11px; font-size:15px; }
+    #guestBtn { padding-top:7px; }
+  }
   .swatches { display:flex; justify-content:center; gap:10px; margin:16px 0; }
   .swatch { width:40px; height:40px; border-radius:50%; border:3px solid transparent; cursor:pointer; }
   .swatch.sel { border-color:#fff; transform:scale(1.12); }
@@ -232,8 +278,8 @@
   .startTabs button.sel { background:var(--amber); border-color:var(--amber); color:#1a1206; }
   #startBtn { width:100%; background:linear-gradient(160deg,#f59e0b,#d97706); color:#1a1206;
     border:none; border-radius:12px; padding:15px; font-size:17px; font-weight:950; cursor:pointer; }
-  #loginBtn { width:100%; background:#18202f; color:#fff; border:1px solid #33415a;
-    border-radius:12px; padding:13px; font-size:15px; font-weight:850; cursor:pointer; margin-top:10px; }
+  #loginBtn { width:100%; background:linear-gradient(160deg,#f59e0b,#d97706); color:#1a1206;
+    border:none; border-radius:12px; padding:14px; font-size:16px; font-weight:950; cursor:pointer; }
   /* Portrait HUD/panels: nothing overlaps the menu or each other. */
   @media (orientation:portrait) {
     .hud { max-width:57vw; gap:5px; }
@@ -382,10 +428,18 @@
       <button id="tabNew" class="sel">New Inmate</button>
       <button id="tabLogin">Log In</button>
     </div>
-    <input type="text" id="nameInput" maxlength="24" placeholder="Inmate name" autocomplete="off">
-    <div class="swatches" id="swatches"></div>
-    <button id="startBtn">CREATE ACCOUNT &amp; ENTER</button>
-    <button id="loginBtn" style="display:none">LOG IN WITH PRISONER ID</button>
+    <div class="startForm" id="newForm">
+      <input type="text" id="nameInput" maxlength="24" placeholder="Inmate name" autocomplete="off">
+      <div class="swatches" id="swatches"></div>
+      <input type="password" id="newCodeInput" placeholder="Choose a codeword (4+ characters)" autocomplete="new-password">
+      <button id="startBtn">CREATE ACCOUNT &amp; ENTER</button>
+    </div>
+    <div class="startForm" id="loginForm" style="display:none">
+      <input type="text" id="loginIdInput" maxlength="32" placeholder="Prisoner ID or inmate name" autocomplete="username">
+      <input type="password" id="loginCodeInput" placeholder="Codeword" autocomplete="current-password">
+      <button id="loginBtn">LOG IN</button>
+    </div>
+    <button id="guestBtn" style="display:none">Enter as guest (device save)</button>
   </div>
 </div>
 
@@ -481,15 +535,15 @@ function applyDailyInterest() {
 // Tile coordinates. The prison is one open yard of named zones inside walls.
 const WORLD = { w: 40, h: 28 };
 const ZONES = [
-  { id: "cell",    name: "Your Cell",    x: 2,  y: 2,  w: 5,  h: 5,  floor: "#3a4356", desc: "Home sweet home. Rest up, upgrade comfort, check your record." },
-  { id: "block",   name: "Cell Block",   x: 8,  y: 2,  w: 7,  h: 7,  floor: "#333d4f", desc: "Rows of cells. The Warden's office is here — favours and Respected status." },
-  { id: "jobs",    name: "Jobs Wing",    x: 30, y: 2,  w: 8,  h: 8,  floor: "#3d4a3a", desc: "Laundry, kitchen and workshop shifts. Honest cash, steady XP." },
-  { id: "yard",    name: "The Yard",     x: 17, y: 2,  w: 11, h: 10, floor: "#4a4234", desc: "Weights, benches and reputations. Train, spar, or hustle — carefully." },
-  { id: "hallway", name: "Hallways",     x: 2,  y: 11, w: 36, h: 3,  floor: "#2c3444", desc: "Long echoing corridors. Guards patrol here. Quick scores, quick trouble." },
-  { id: "notice",  name: "Noticeboard",  x: 17, y: 15, w: 6,  h: 4,  floor: "#403a2e", desc: "Pinned notes from inmates. Read them, leave your own." },
-  { id: "grave",   name: "Graveyard",    x: 2,  y: 16, w: 10, h: 9,  floor: "#2e3d33", desc: "Quiet. Too quiet. Buried stashes and risky digging." },
-  { id: "market",  name: "Open Market",  x: 25, y: 16, w: 7,  h: 8,  floor: "#46392c", desc: "Stalls and deals. Buy low, sell high, eat well." },
-  { id: "bank",    name: "Bank",         x: 33, y: 16, w: 5,  h: 7,  floor: "#2e3a4a", desc: "Deposit cash where shakedowns can't touch it. 3%/day interest, 6% if Respected." }
+  { id: "cell",    name: "Your Cell",    x: 2,  y: 2,  w: 5,  h: 5,  floor: "#2c3550", desc: "Home sweet home. Rest up, upgrade comfort, check your record." },
+  { id: "block",   name: "Cell Block",   x: 8,  y: 2,  w: 7,  h: 7,  floor: "#26304a", desc: "Rows of cells. The Warden's office is here — favours and Respected status." },
+  { id: "jobs",    name: "Jobs Wing",    x: 30, y: 2,  w: 8,  h: 8,  floor: "#2c4030", desc: "Laundry, kitchen and workshop shifts. Honest cash, steady XP." },
+  { id: "yard",    name: "The Yard",     x: 17, y: 2,  w: 11, h: 10, floor: "#4a3a26", desc: "Weights, benches and reputations. Train, spar, or hustle — carefully." },
+  { id: "hallway", name: "Hallways",     x: 2,  y: 11, w: 36, h: 3,  floor: "#202a3e", desc: "Long echoing corridors. Guards patrol here. Quick scores, quick trouble." },
+  { id: "notice",  name: "Noticeboard",  x: 17, y: 15, w: 6,  h: 4,  floor: "#3d3220", desc: "Pinned notes from inmates. Read them, leave your own." },
+  { id: "grave",   name: "Graveyard",    x: 2,  y: 16, w: 10, h: 9,  floor: "#22382a", desc: "Quiet. Too quiet. Buried stashes and risky digging." },
+  { id: "market",  name: "Open Market",  x: 25, y: 16, w: 7,  h: 8,  floor: "#4a3420", desc: "Stalls and deals. Buy low, sell high, eat well." },
+  { id: "bank",    name: "Bank",         x: 33, y: 16, w: 5,  h: 7,  floor: "#22344c", desc: "Deposit cash where shakedowns can't touch it. 3%/day interest, 6% if Respected." }
 ];
 const ITEMS = [
   { id: "noodles", name: "Noodle Pack", price: 6,  use: "Eat: +30 energy" },
@@ -629,7 +683,14 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
+let lastFeedKey = "", lastFeedAt = 0;
 function feed(text, kind, who) {
+  // Dedupe identical consecutive entries (reconnect replays, double chat
+  // echoes): same who+text within 15s is shown once.
+  const key = (kind || "") + "|" + (who || "") + "|" + text;
+  const nowMs = Date.now();
+  if (key === lastFeedKey && nowMs - lastFeedAt < 15000) return;
+  lastFeedKey = key; lastFeedAt = nowMs;
   const box = $("feed");
   const div = document.createElement("div");
   div.className = "feedMsg" + (kind === "sys" ? " sys" : "");
@@ -891,10 +952,8 @@ function closePanels() {
 function setStartTab(login) {
   $("tabNew").classList.toggle("sel", !login);
   $("tabLogin").classList.toggle("sel", !!login);
-  $("startBtn").style.display = login ? "none" : "";
-  $("loginBtn").style.display = login ? "" : "none";
-  $("nameInput").style.display = login ? "none" : "";
-  $("swatches").style.display = login ? "none" : "";
+  $("newForm").style.display = login ? "none" : "";
+  $("loginForm").style.display = login ? "" : "none";
 }
 // Force back to the main menu / landing screen. Used on logout and on
 // session invalidation, on every platform (same client): all panels close,
@@ -904,9 +963,8 @@ function showMainMenu(loginTab) {
   document.body.classList.add("menu-open");
   $("startOverlay").style.display = "flex";
   if (S.name) $("nameInput").value = S.name;
-  $("startBtn").textContent = S.name
-    ? "ENTER AS GUEST (DEVICE SAVE)"
-    : "CREATE ACCOUNT & ENTER";
+  $("startBtn").textContent = "CREATE ACCOUNT & ENTER";
+  $("guestBtn").style.display = "";
   setStartTab(!!loginTab);
 }
 function enterGame() {
@@ -1179,12 +1237,19 @@ const joyEnd = (e) => {
 joyBase.addEventListener("pointerup", joyEnd);
 joyBase.addEventListener("pointercancel", joyEnd);
 
-const cam = { yaw: 0.6, pitch: 0.42, dist: 11 };
+// Sane third-person range: never near-top-down, never under the floor.
+const CAM_PITCH_MIN = 0.18, CAM_PITCH_MAX = 0.72; // ~10deg..41deg
+const CAM_DIST_MIN = 5, CAM_DIST_MAX = 13, CAM_DIST_DEFAULT = 8.5;
+const cam = { yaw: 0.6, pitch: 0.38, dist: CAM_DIST_DEFAULT };
+const clampCam = () => {
+  cam.pitch = Math.max(CAM_PITCH_MIN, Math.min(CAM_PITCH_MAX, cam.pitch));
+  cam.dist = Math.max(CAM_DIST_MIN, Math.min(CAM_DIST_MAX, cam.dist));
+};
 const drag = { pointers: new Map(), pinchDist: 0, lastTap: 0 };
 const canvas = $("game");
 canvas.addEventListener("pointerdown", (e) => {
   const now = performance.now();
-  if (now - drag.lastTap < 320 && drag.pointers.size === 0) { cam.yaw = me.heading + Math.PI; cam.pitch = 0.42; }
+  if (now - drag.lastTap < 320 && drag.pointers.size === 0) { cam.yaw = me.heading + Math.PI; cam.pitch = 0.38; cam.dist = CAM_DIST_DEFAULT; }
   drag.lastTap = now;
   drag.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -1197,22 +1262,24 @@ canvas.addEventListener("pointermove", (e) => {
   if (drag.pointers.size === 2) {
     const pts = [...drag.pointers.values()];
     const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-    if (drag.pinchDist > 0) cam.dist = Math.max(5, Math.min(20, cam.dist * drag.pinchDist / Math.max(20, d)));
+    if (drag.pinchDist > 0) { cam.dist = cam.dist * drag.pinchDist / Math.max(20, d); clampCam(); }
     drag.pinchDist = d;
   } else if (drag.pointers.size === 1) {
     cam.yaw -= dx * 0.0052;
-    cam.pitch = Math.max(0.1, Math.min(1.2, cam.pitch + dy * 0.0042));
+    cam.pitch += dy * 0.0038; clampCam();
   }
 });
 const dragEnd = (e) => { drag.pointers.delete(e.pointerId); if (drag.pointers.size < 2) drag.pinchDist = 0; };
 canvas.addEventListener("pointerup", dragEnd);
 canvas.addEventListener("pointercancel", dragEnd);
 canvas.addEventListener("wheel", (e) => {
-  cam.dist = Math.max(5, Math.min(20, cam.dist + Math.sign(e.deltaY) * 1.2));
+  cam.dist += Math.sign(e.deltaY) * 1.0; clampCam();
   e.preventDefault();
 }, { passive: false });
-$("zoomIn").addEventListener("click", () => { cam.dist = Math.max(5, cam.dist - 1.6); });
-$("zoomOut").addEventListener("click", () => { cam.dist = Math.min(20, cam.dist + 1.6); });
+$("zoomIn").addEventListener("click", () => { cam.dist -= 1.4; clampCam(); });
+$("zoomOut").addEventListener("click", () => { cam.dist += 1.4; clampCam(); });
+
+setTimeout(() => { const h = $("hint"); if (h) h.classList.add("faded"); }, 90000);
 
 // --- rendering: TRUE 3D prison (Three.js, bundled in vendor/) -----------------
 // Tile coords stay the single source of truth (save + server presence):
@@ -1237,6 +1304,7 @@ function parseDir(dir, fallback) {
 }
 
 let renderer = null, scene = null, camera3d = null, sunLight = null;
+const floodLights = [];
 let gfxQuality = "medium", soundOn = true;
 try {
   gfxQuality = localStorage.getItem("cbv2_gfx") || "medium";
@@ -1248,6 +1316,7 @@ function applyGraphics() {
   if (gfxQuality === "high") { renderer.setPixelRatio(d); renderer.shadowMap.enabled = true; }
   else if (gfxQuality === "low") { renderer.setPixelRatio(1); renderer.shadowMap.enabled = false; }
   else { renderer.setPixelRatio(Math.min(d, 1.6)); renderer.shadowMap.enabled = true; }
+  for (const pl of floodLights) pl.visible = gfxQuality !== "low";
   if (scene) scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
 }
 function setGraphics(q) {
@@ -1291,9 +1360,9 @@ function tileBox(parent, x, y, w, h, height, color, cast) {
 function makeSign(text, wTiles, bg, fg) {
   const cv = document.createElement("canvas"); cv.width = 512; cv.height = 96;
   const c = cv.getContext("2d");
-  c.fillStyle = bg || "#141a26"; c.fillRect(0, 0, 512, 96);
-  c.strokeStyle = "#e8871e"; c.lineWidth = 6; c.strokeRect(4, 4, 504, 88);
-  c.fillStyle = fg || "#f5f7fb"; c.font = "900 44px system-ui, sans-serif";
+  c.fillStyle = bg || "#101623"; c.fillRect(0, 0, 512, 96);
+  c.strokeStyle = "#f59e0b"; c.lineWidth = 8; c.strokeRect(4, 4, 504, 88);
+  c.fillStyle = fg || "#ffd98a"; c.font = "900 44px system-ui, sans-serif";
   c.textAlign = "center"; c.textBaseline = "middle";
   c.fillText(text, 256, 52);
   const tex = new THREE.CanvasTexture(cv);
@@ -1311,13 +1380,20 @@ function camFov(aspect) {
 }
 function buildWorld() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color("#33465e");
-  scene.fog = new THREE.Fog("#33465e", 55, 130);
+  scene.background = new THREE.Color("#1c2942"); // dusk
+  scene.fog = new THREE.Fog("#26324d", 42, 115);
   camera3d = new THREE.PerspectiveCamera(camFov(viewW / Math.max(1, viewH)), viewW / Math.max(1, viewH), 0.1, 300);
 
-  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a4234, 0.85));
-  sunLight = new THREE.DirectionalLight(0xfff2dd, 1.05);
-  sunLight.position.set(28, 42, 18);
+  scene.add(new THREE.HemisphereLight(0x8fb0e8, 0x3a2f22, 0.72));
+  sunLight = new THREE.DirectionalLight(0xffb066, 1.18); // low warm dusk sun
+  sunLight.position.set(34, 26, 14);
+  // Warm floodlights over yard/market/gate (toggled off on Low graphics).
+  floodLights.length = 0;
+  for (const [fx, fy] of [[22.5, 6], [28.5, 20], [20, 25.5], [12, 12.5]]) {
+    const pl = new THREE.PointLight(0xffc37a, 0.85, 26, 1.6);
+    pl.position.set(wx(fx), 6.2, wz(fy));
+    scene.add(pl); floodLights.push(pl);
+  }
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.left = -42; sunLight.shadow.camera.right = 42;
@@ -1328,9 +1404,9 @@ function buildWorld() {
   const world = new THREE.Group(); scene.add(world);
 
   // Ground: asphalt base, grass surround, zone floors, yard court markings.
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), mat("#4c5a43", 1));
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), mat("#2f4230", 1));
   base.rotation.x = -Math.PI / 2; base.position.y = -0.06; base.receiveShadow = true; world.add(base);
-  const slab = addBox(world, 0, -0.03, 0, WORLD.w * TILE, 0.06, WORLD.h * TILE, "#565b60");
+  const slab = addBox(world, 0, -0.03, 0, WORLD.w * TILE, 0.06, WORLD.h * TILE, "#3d4249");
   slab.receiveShadow = true;
   for (const z of ZONES) {
     const f = addBox(world, wx(z.x + z.w / 2), 0.012, wz(z.y + z.h / 2),
@@ -1374,7 +1450,7 @@ function buildWorld() {
   const block = new THREE.Group(); world.add(block);
   tileBox(block, 7.6, 0.55, 15.4, 1.1, 8.6, "#7a6a5c", true);          // main facade
   tileBox(block, 7.4, 0.4, 15.8, 1.5, 0.5, "#4a4238", true).position.y = 8.85; // roof lip
-  const winLit = new THREE.MeshBasicMaterial({ color: "#ffd98a" });
+  const winLit = new THREE.MeshBasicMaterial({ color: "#ffca66" });
   const winDark = mat("#232c3a", 0.4);
   for (let floor = 0; floor < 3; floor++) {
     for (let i = 0; i < 12; i++) {
@@ -1776,6 +1852,37 @@ function groundHeight(x, y) { // boxing ring platform top
 const guardMeshes = [], aiMeshes = [], remoteMeshes = new Map();
 const _camTarget = (typeof THREE !== "undefined") ? new THREE.Vector3() : null;
 const _camPos = (typeof THREE !== "undefined") ? new THREE.Vector3() : null;
+const _camLook = (typeof THREE !== "undefined") ? new THREE.Vector3() : null;
+// Camera occluders in tile space with heights (metres): buildings/walls
+// from EXTRA_COLLIDERS + solid props + perimeter. Used to pull the camera
+// in before it clips through geometry (see camCollideDist).
+const CAM_OCCLUDERS = [
+  [7.6, 0.55, 15.4, 1.15, 8.6], [29.6, 0.55, 8.8, 1.15, 5.4],
+  [37.5, 15.6, 1.0, 7.8, 4.2],
+  [1.8, 1.8, 5.4, 0.4, 3.1], [1.8, 1.8, 0.4, 5.4, 3.1],
+  [6.85, 1.8, 0.4, 2.2, 3.1], [1.8, 6.85, 2.0, 0.4, 3.1],
+  [18.6, 27.2, 2.8, 0.4, 2.7],
+  [0, 0, WORLD.w, 0.55, 3.4], [0, WORLD.h - 0.55, WORLD.w, 0.55, 3.4],
+  [0, 0, 0.55, WORLD.h, 3.4], [WORLD.w - 0.55, 0, 0.55, WORLD.h, 3.4]
+];
+for (const pr of PROPS) if (pr[4] >= 0.9) CAM_OCCLUDERS.push([pr[0], pr[1], pr[2], pr[3], pr[4]]);
+function camCollideDist(target, yaw, pitch, wantDist) {
+  const dx = Math.sin(yaw) * Math.cos(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
+  const dy = Math.sin(pitch);
+  const steps = 28;
+  for (let i = 3; i <= steps; i++) {
+    const d = wantDist * i / steps;
+    const px = target.x + dx * d, py = target.y + dy * d, pz = target.z + dz * d;
+    const tx = px / TILE + 20, ty = pz / TILE + 14; // world -> tile
+    for (const o of CAM_OCCLUDERS) {
+      if (py < o[4] + 0.25 && tx > o[0] - 0.15 && tx < o[0] + o[2] + 0.15 &&
+          ty > o[1] - 0.15 && ty < o[1] + o[3] + 0.15) {
+        return Math.max(2.4, wantDist * (i - 1) / steps);
+      }
+    }
+  }
+  return wantDist;
+}
 
 function init3d() {
   if (renderer || typeof THREE === "undefined") return !!renderer;
@@ -1786,8 +1893,8 @@ function init3d() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   resize();
-  applyGraphics();
   buildWorld();
+  applyGraphics(); // after build so floodlights honour Low at boot
   for (let i = 0; i < guards.length; i++) {
     const m = buildCharacter(null, "#2c4a7c", true);
     setPlate(m, "Guard", false);
@@ -1890,22 +1997,40 @@ function draw() {
   const inCell = currentZone && currentZone.id === "cell";
   const aspect = viewW / Math.max(1, viewH);
   const portrait = aspect < 1;
-  const distFactor = portrait ? Math.min(1.65, Math.pow(1 / aspect, 0.65)) : 1;
-  const dist = inCell
-    ? (portrait ? Math.max(10.5, cam.dist * 1.25) : Math.min(cam.dist, 7.5))
+  clampCam();
+  const distFactor = portrait ? Math.min(1.45, Math.pow(1 / aspect, 0.55)) : 1;
+  let dist = inCell
+    ? (portrait ? Math.max(9, cam.dist * 1.15) : Math.min(cam.dist, 7))
     : cam.dist * distFactor;
-  const pitch = inCell ? Math.max(cam.pitch, portrait ? 0.88 : 0.62) : cam.pitch;
-  _camTarget.set(wx(me.x), 1.55, wz(me.y));
+  // Pitch always inside the third-person clamp, cell included: the old
+  // in-cell 0.88 rad + drag-to-1.2 was the extreme top-down flying camera.
+  const pitch = inCell
+    ? Math.max(0.5, Math.min(0.68, cam.pitch))
+    : cam.pitch;
+  _camTarget.set(wx(me.x), 1.45, wz(me.y));
+  // Camera collision: march from player to desired camera spot; pull in
+  // before any wall/building/prop taller than the camera ray, so the
+  // camera never clips through or above buildings and the player stays
+  // visible. Min pull-in keeps a usable close third-person shot.
+  dist = camCollideDist(_camTarget, cam.yaw, pitch, dist);
   _camPos.set(
     _camTarget.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist,
-    _camTarget.y + Math.sin(pitch) * dist,
+    Math.max(1.25, _camTarget.y + Math.sin(pitch) * dist),
     _camTarget.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist);
+  // Keep the camera inside the prison bounds (plus a small margin).
+  _camPos.x = Math.max(wx(-1.5), Math.min(wx(WORLD.w + 1.5), _camPos.x));
+  _camPos.z = Math.max(wz(-1.5), Math.min(wz(WORLD.h + 1.5), _camPos.z));
   if (!camera3d.userData.placed) {
     camera3d.position.copy(_camPos); camera3d.userData.placed = true;
   } else {
-    camera3d.position.lerp(_camPos, Math.min(1, dt * 7));
+    // Fast follow (dt*11): no lagging behind while running; snap if a
+    // teleport/zone jump left the camera far away.
+    if (camera3d.position.distanceTo(_camPos) > 18) camera3d.position.copy(_camPos);
+    else camera3d.position.lerp(_camPos, Math.min(1, dt * 11));
   }
-  camera3d.lookAt(_camTarget);
+  // Look slightly above the player so they sit lower-third, always framed.
+  _camLook.set(_camTarget.x, _camTarget.y + 0.75, _camTarget.z);
+  camera3d.lookAt(_camLook);
   // Nameplates: cap on-screen size. Scale with camera distance but clamp
   // hard, and shrink further in portrait, so a plate can never fill the
   // screen (own plate smallest of all).
@@ -2146,6 +2271,11 @@ if (!S.appearance) S.appearance = defaultAppearance();
 if (!S.cell) S.cell = defaultSave().cell;
 if (!Array.isArray(S.appearancePresets)) S.appearancePresets = [];
 
+let lastBannerFed = "";
+function feedBannerOnce() {
+  const b = serverData.meta && serverData.meta.banner;
+  if (b && b !== lastBannerFed) { lastBannerFed = b; feed(b, "sys"); }
+}
 function onServerMessage(msg) {
   if (msg.type === "auth_ok") {
     account = { prisonerId: msg.prisonerId, token: msg.token || (account && account.token),
@@ -2163,7 +2293,7 @@ function onServerMessage(msg) {
       toast("Logged in as " + msg.name + " (" + msg.prisonerId + ")" + (msg.isOwner ? " — OWNER" : ""));
     }
     if (msg.interestGained > 0) feed("Bank interest credited: +$" + msg.interestGained.toFixed(2), "sys");
-    if (serverData.meta.banner) feed(serverData.meta.banner, "sys");
+    feedBannerOnce();
     enterGame();
     requestAll(); refreshHud(); renderHub(currentHub);
     return true;
@@ -2214,7 +2344,7 @@ function onServerMessage(msg) {
   if (msg.type === "notices") { serverData.notices = msg.notices || []; renderHub(currentHub); return true; }
   if (msg.type === "gangs") { serverData.gangs = msg.gangs || []; renderHub(currentHub); return true; }
   if (msg.type === "roster") { serverData.roster = msg.roster || []; renderHub(currentHub); return true; }
-  if (msg.type === "meta") { serverData.meta = msg.meta || serverData.meta; if (serverData.meta.banner) feed(serverData.meta.banner, "sys"); renderHub(currentHub); return true; }
+  if (msg.type === "meta") { serverData.meta = msg.meta || serverData.meta; feedBannerOnce(); renderHub(currentHub); return true; }
   if (msg.type === "audit") { serverData.audit = msg.audit || []; renderHub(currentHub); return true; }
   if (msg.type === "owner_accounts") { serverData.ownerAccounts = msg.accounts || []; renderHub(currentHub); return true; }
   return false;
@@ -2262,6 +2392,7 @@ function needAccount(box) {
   box.appendChild(el("p", "", "Log in or register in the Account tab first — this needs your server account so it syncs across Android, Web and Windows."));
   return true;
 }
+let cellSelectedId = null;
 function renderHub(tab) {
   const panel = $("hubPanel");
   if (!panel || panel.style.display === "none") return;
@@ -2313,8 +2444,11 @@ function renderHub(tab) {
       r.appendChild(hubBtn("Sync save now", "Push this device's progress to the server", () => { syncNow(true); toast("Syncing…"); }));
       r.appendChild(hubBtn("Upload device save", "Overwrite server save with this device's", () => { syncNow(true); toast("Uploaded."); }));
       note("Forgotten your codeword? You're logged in on this device, so you can set a new one now — no old codeword needed.");
-      box.appendChild(hubInput("newCode", "New codeword (4+ characters)", "password"));
-      box.appendChild(hubInput("newCode2", "Confirm new codeword", "password"));
+      const codeCols = el("div", "authCols"); box.appendChild(codeCols);
+      const cc1 = el("div", "authCol"), cc2 = el("div", "authCol");
+      codeCols.appendChild(cc1); codeCols.appendChild(cc2);
+      cc1.appendChild(hubInput("newCode", "New codeword (4+ characters)", "password"));
+      cc2.appendChild(hubInput("newCode2", "Confirm new codeword", "password"));
       r = row();
       r.appendChild(hubBtn("Change codeword", "Use the new codeword next time you log in", () => {
         const a = val("newCode"), b = val("newCode2");
@@ -2330,19 +2464,23 @@ function renderHub(tab) {
       note(netState === "online"
         ? "Register to claim a Prisoner ID — the FIRST account registered becomes the prison Owner. Registering uploads this device's current progress as your starting server save, so nothing is lost."
         : "Server unreachable right now — you're playing offline with the device save. Register/login when the status shows Online; progress syncs then.");
-      box.appendChild(hubInput("regName", "Inmate name", "text"));
-      box.appendChild(hubInput("regCode", "Choose a codeword (4+ characters)", "password"));
-      let r = row();
-      r.appendChild(hubBtn("Register new inmate", "Get a Prisoner ID + server save", () => {
+      const cols = el("div", "authCols"); box.appendChild(cols);
+      const colReg = el("div", "authCol"), colLogin = el("div", "authCol");
+      cols.appendChild(colReg); cols.appendChild(colLogin);
+      colReg.appendChild(el("h3", "", "New inmate"));
+      colReg.appendChild(hubInput("regName", "Inmate name", "text"));
+      colReg.appendChild(hubInput("regCode", "Choose a codeword (4+ characters)", "password"));
+      const rReg = el("div", "row"); colReg.appendChild(rReg);
+      rReg.appendChild(hubBtn("Register new inmate", "Get a Prisoner ID + server save", () => {
         pendingRegister = true;
         beginAuthWait();
         if (!wsSend({ type: "register", name: val("regName") || S.name, codeword: val("regCode"), initialSave: S })) { pendingRegister = false; awaitingServerSave = false; toast("Offline — try again when Online."); }
       }));
-      box.appendChild(el("p", "", "Already registered?"));
-      box.appendChild(hubInput("loginId", "Prisoner ID or inmate name", "text"));
-      box.appendChild(hubInput("loginCode", "Codeword", "password"));
-      r = row();
-      r.appendChild(hubBtn("Log in", "Pull your server save to this device", () => {
+      colLogin.appendChild(el("h3", "", "Already registered?"));
+      colLogin.appendChild(hubInput("loginId", "Prisoner ID or inmate name", "text"));
+      colLogin.appendChild(hubInput("loginCode", "Codeword", "password"));
+      const rLogin = el("div", "row"); colLogin.appendChild(rLogin);
+      rLogin.appendChild(hubBtn("Log in", "Pull your server save to this device", () => {
         beginAuthWait();
         if (!wsSend({ type: "login", login: val("loginId"), prisonerId: val("loginId"), codeword: val("loginCode") })) { awaitingServerSave = false; toast("Offline — try again when Online."); }
       }));
@@ -2417,6 +2555,30 @@ function renderHub(tab) {
     const size = cell.knockThrough ? 4 : 3;
     note(cell.name + " — " + size + "×" + size + " layout, comfort Lv " + S.comfort +
       ". Buy furniture, tap a placed piece to select, then tap a square to move it. Sell-back returns half price.");
+    const grid = el("div"); grid.className = "cellGrid";
+    grid.style.cssText = "display:grid;gap:6px;margin:10px auto;max-width:430px;grid-template-columns:repeat(" + size + ",1fr)";
+    let selected = cell.furniture.find(f => f.id === cellSelectedId) || null;
+    const FURN = { bunk: ["Steel Bed", 60], desk: ["Steel Desk", 45], plant: ["Plant Pot", 25], poster: ["Poster", 20],
+      rug: ["Rug", 35], shelf: ["Shelf", 55], tv: ["TV", 180], weights: ["Weights", 90] };
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const piece = cell.furniture.find(f => f.x === x && f.y === y);
+      const b = el("button", "actBtn", piece ? FURN[piece.type][0] : "·");
+      b.style.textAlign = "center"; b.style.minHeight = "52px"; b.style.aspectRatio = "1.35"; b.style.padding = "8px 4px";
+      if (piece && selected && piece.id === selected.id) b.style.borderColor = "#f59e0b";
+      b.addEventListener("click", () => {
+        if (piece && (!selected || selected.id !== piece.id)) {
+          cellSelectedId = piece.id;
+          toast("Selected " + FURN[piece.type][0] + " — tap an empty square to move it.");
+          renderHub("cell"); return;
+        }
+        if (selected && !piece) {
+          selected.x = x; selected.y = y; cellSelectedId = null;
+          save(); scheduleServerSync(); renderHub("cell");
+        }
+      });
+      grid.appendChild(b);
+    }
+    box.appendChild(grid);
     box.appendChild(hubInput("cellName", "Cell name", "text"));
     $("cellName").value = cell.name;
     let r = row();
@@ -2428,21 +2590,6 @@ function renderHub(tab) {
         S.cash -= 450; cell.knockThrough = true; S.comfort += 2;
         save(true); scheduleServerSync(); refreshHud(); renderHub("cell"); toast("Wall knocked through! 4×4 cell.");
       }, cell.knockThrough));
-    const grid = el("div"); grid.style.cssText = "display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(" + size + ",1fr)";
-    let selected = null;
-    const FURN = { bunk: ["Steel Bed", 60], desk: ["Steel Desk", 45], plant: ["Plant Pot", 25], poster: ["Poster", 20],
-      rug: ["🧶 Rug", 35], shelf: ["📚 Shelf", 55], tv: ["📺 TV", 180], weights: ["🏋 Weights", 90] };
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const piece = cell.furniture.find(f => f.x === x && f.y === y);
-      const b = el("button", "actBtn", piece ? FURN[piece.type][0] : "·");
-      b.style.textAlign = "center"; b.style.minHeight = "52px";
-      b.addEventListener("click", () => {
-        if (piece && !selected) { selected = piece; toast("Selected " + FURN[piece.type][0] + " — tap an empty square to move, or Sell below."); renderHub("cell"); return; }
-        if (selected && !piece) { selected.x = x; selected.y = y; selected = null; save(); scheduleServerSync(); renderHub("cell"); }
-      });
-      grid.appendChild(b);
-    }
-    box.appendChild(grid);
     r = row();
     for (const [type, [label, price]] of Object.entries(FURN)) {
       r.appendChild(hubBtn("Buy " + label + " $" + price, "", () => {
@@ -2590,12 +2737,18 @@ function renderHub(tab) {
 
   if (tab === "events") {
     const meta = serverData.meta || {};
-    if (meta.banner) item("📣 <b>" + esc(meta.banner) + "</b>");
+    if (meta.banner) item("<b>" + esc(meta.banner) + "</b>");
     box.appendChild(el("h3", "", "Latest News"));
     note(meta.news || "No news posted.");
     box.appendChild(el("h3", "", "Events"));
-    for (const ev of (meta.events || [])) item("🎉 " + esc(ev.text));
-    if (!(meta.events || []).length) note("No events running.");
+    const seenEv = new Set();
+    const evList = (meta.events || []).filter(ev => {
+      const t = String((ev && ev.text) || "").trim();
+      if (!t || seenEv.has(t)) return false;
+      seenEv.add(t); return true;
+    });
+    for (const ev of evList) item(esc(ev.text));
+    if (!evList.length) note("No events running.");
     if (unreadMail) note("You have " + unreadMail + " unread mail — see the Mail tab.");
   }
 
@@ -3016,6 +3169,21 @@ function drawSurgeonPreview(cv, rot) {
   c.fillText(displayName() + " · drag to rotate", cx, 24);
 }
 
+// Keyboard-safe forms: keep focused field + submit visible; panel height
+// tracks the visual viewport so the keyboard never covers the form.
+document.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) {
+    setTimeout(() => { try { t.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (err) {} }, 250);
+  }
+});
+if (window.visualViewport) {
+  const setVvh = () => document.documentElement.style.setProperty(
+    "--vvh", window.visualViewport.height + "px");
+  window.visualViewport.addEventListener("resize", setVvh);
+  setVvh();
+}
+
 // --- boot ----------------------------------------------------------------------
 const SWATCHES = ["#e8871e", "#3e9be9", "#35d07f", "#e0483e", "#9b59d0", "#f2d13d"];
 function boot() {
@@ -3036,24 +3204,43 @@ function boot() {
   $("tabNew").addEventListener("click", () => setStartTab(false));
   $("tabLogin").addEventListener("click", () => setStartTab(true));
   $("loginBtn").addEventListener("click", () => {
-    enterGame();
+    const id = $("loginIdInput").value.trim(), code = $("loginCodeInput").value;
+    if (!id || !code) { toast("Enter your Prisoner ID or inmate name + codeword."); return; }
     connect();
-    openHub("account");
-    feed("Log in with your Prisoner ID or inmate name + codeword — your save follows you.", "sys");
+    beginAuthWait();
+    // auth_ok enters the game; a rejection toasts and stays on this menu.
+    setTimeout(() => {
+      if (!wsSend({ type: "login", login: id, prisonerId: id, codeword: code })) {
+        awaitingServerSave = false;
+        toast("Offline — try again when Online.");
+      }
+    }, socket && socket.readyState === WebSocket.OPEN ? 0 : 700);
   });
-  $("startBtn").addEventListener("click", () => {
-    const typed = $("nameInput").value.trim();
-    if (typed) S.name = typed.slice(0, 24);
-    if (!S.name) S.name = "Inmate";
-    save(true);
+  $("loginCodeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("loginBtn").click(); });
+  $("newCodeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("startBtn").click(); });
+  $("guestBtn").addEventListener("click", () => {
     enterGame();
     refreshHud();
     connect();
-    feed(account
-      ? "Welcome back, " + displayName() + " · " + account.prisonerId + "."
-      : "Welcome to Cell Block V2, " + S.name + ". You're playing as Guest (device save) — register or log in via Menu → Account to claim your Prisoner ID.", "sys");
-    feed(serverConfigured ? "Connecting to the shared prison…" :
-      "Playing offline. Set SERVER_URL after the Render hookup to go multiplayer.", "sys");
+    feed("Welcome back. You're playing as Guest (device save) — log in via Menu → Account.", "sys");
+  });
+  $("startBtn").addEventListener("click", () => {
+    const typed = $("nameInput").value.trim();
+    const code = $("newCodeInput").value;
+    if (!typed) { toast("Pick an inmate name first."); $("nameInput").focus(); return; }
+    if (code.length < 4) { toast("Choose a codeword (4+ characters)."); $("newCodeInput").focus(); return; }
+    S.name = typed.slice(0, 24);
+    save(true);
+    connect();
+    pendingRegister = true;
+    beginAuthWait();
+    setTimeout(() => {
+      if (!wsSend({ type: "register", name: S.name, codeword: code, initialSave: S })) {
+        pendingRegister = false; awaitingServerSave = false;
+        toast("Offline — try again when Online, or enter as guest.");
+        $("guestBtn").style.display = "";
+      }
+    }, socket && socket.readyState === WebSocket.OPEN ? 0 : 700);
   });
   if (!S.name && !account) {
     showMainMenu(false);
