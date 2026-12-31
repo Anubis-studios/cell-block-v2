@@ -666,6 +666,7 @@ let lastSentPos = { x: -999, y: -999, dir: "" };
 const serverConfigured = SERVER_URL.indexOf("YOUR" + "-RENDER-URL") === -1;
 
 function connect() {
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
   if (!serverConfigured) {
     setStatus("offline", "Server not connected yet — playing offline");
     return;
@@ -1065,6 +1066,7 @@ function update(now) {
 const SWATCHES = ["#e8871e", "#3e9be9", "#35d07f", "#e0483e", "#9b59d0", "#f2d13d"];
 function boot() {
   applyDailyInterest();
+  connect();
   if (!S.name) {
     const overlay = $("startOverlay");
     overlay.style.display = "flex";
