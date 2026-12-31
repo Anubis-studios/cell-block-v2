@@ -149,31 +149,66 @@
     opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; }
   #toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
   /* ---------- Block Menu ---------- */
-  #blockMenu { position:fixed; inset:0; z-index:12; display:none;
-    background:rgba(7,9,13,.96); padding:calc(12px + env(safe-area-inset-top))
-      calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom))
-      calc(12px + env(safe-area-inset-left)); }
-  #blockMenu.open { display:flex; gap:14px; }
-  .menuRail { flex:0 0 210px; display:flex; flex-direction:column; gap:10px; }
+  /* Fully opaque: no game HUD bleed-through (body.block-open also hides it). */
+  #blockMenu { position:fixed; inset:0; z-index:12; display:none; background:#07090d;
+    padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+      calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  body.block-open .hud, body.block-open #rightHud, body.block-open #joyBase,
+  body.block-open #zoomBtns, body.block-open #feed { display:none !important; }
+  .menuRail { display:flex; flex-direction:column; gap:10px; min-width:0; min-height:0; }
   .menuRail h2 { font-size:21px; letter-spacing:.06em; display:flex; align-items:center; gap:9px; }
   .menuRail h2 .ic { color:var(--amber2); width:26px; height:26px; }
   .menuRail p { color:var(--mut); font-size:13px; line-height:1.55; }
-  .tileGrid { flex:1; display:grid; overflow-y:auto; touch-action:pan-y; padding-right:2px;
-    grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); gap:10px; align-content:start; }
+  .tileGrid { flex:1; display:grid; min-width:0; min-height:0; }
   .tile { background:linear-gradient(165deg,#171f2e,#10151f); border:1px solid var(--line);
-    border-radius:16px; color:var(--txt); cursor:pointer; min-height:104px; padding:14px 10px;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px;
-    font-size:14.5px; font-weight:800; text-align:center; position:relative; }
-  .tile .ic { width:34px; height:34px; color:var(--amber2); }
+    border-radius:16px; color:var(--txt); cursor:pointer; min-height:48px; min-width:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; position:relative; overflow:hidden; }
+  .tile .ic { color:var(--amber2); flex:none; }
+  .tile span { overflow-wrap:anywhere; line-height:1.15; }
   .tile:active { border-color:var(--amber); background:#1d2739; }
-  .tile .badge { position:absolute; top:8px; right:8px; min-width:22px; height:22px; padding:0 6px;
+  .tile .badge { position:absolute; top:6px; right:6px; min-width:22px; height:22px; padding:0 6px;
     border-radius:999px; background:var(--red); color:#fff; font-size:12px; font-weight:900;
     display:flex; align-items:center; justify-content:center; }
-  #menuLogout { flex:0 0 86px; background:linear-gradient(180deg,#b91c1c,#7f1d1d); color:#fff;
-    border:none; border-radius:16px; font-size:15px; font-weight:900; cursor:pointer;
-    writing-mode:vertical-rl; letter-spacing:.08em; }
+  #menuLogout { background:linear-gradient(180deg,#b91c1c,#7f1d1d); color:#fff;
+    border:none; border-radius:16px; font-weight:900; cursor:pointer; min-height:48px; }
   #menuClose { position:absolute; top:calc(10px + env(safe-area-inset-top));
-    right:calc(12px + env(safe-area-inset-right)); z-index:2; }
+    right:calc(12px + env(safe-area-inset-right)); z-index:3; }
+  /* Landscape (the recording): left rail, 5x4 tile grid filling the height
+     with no scroll, tall red Log out rail on the right. */
+  @media (orientation:landscape) {
+    #blockMenu.open { display:flex; gap:clamp(8px,1.8vmin,14px); }
+    .menuRail { flex:0 1 clamp(148px,21vw,210px); overflow-y:auto; touch-action:pan-y; }
+    .menuRail h2 { font-size:clamp(16px,4.6vmin,21px); }
+    .menuRail p { font-size:clamp(11px,3vmin,13px); }
+    .tileGrid { grid-template-columns:repeat(5,minmax(0,1fr));
+      grid-template-rows:repeat(4,minmax(0,1fr)); gap:clamp(6px,1.6vmin,10px);
+      overflow:hidden; max-width:1000px; margin-inline:auto; width:100%;
+      align-content:center; }
+    .tile { max-height:150px; }
+    .tile { padding:clamp(5px,1.6vmin,12px) 6px; gap:clamp(3px,1.4vmin,9px);
+      font-size:clamp(11px,2.9vmin,14.5px); font-weight:800; }
+    .tile .ic { width:clamp(21px,6.4vmin,34px); height:clamp(21px,6.4vmin,34px); }
+    #menuLogout { flex:0 0 clamp(52px,8vw,86px); font-size:clamp(12px,3.2vmin,15px);
+      writing-mode:vertical-rl; letter-spacing:.08em; padding-top:56px; }
+  }
+  /* Portrait: compact top header, 3-column compact grid (scrolls only if the
+     screen is too short), full-width sticky red Log out bar at the bottom. */
+  @media (orientation:portrait) {
+    #blockMenu.open { display:flex; flex-direction:column; gap:10px; }
+    .menuRail { flex:none; gap:4px; padding-right:54px; }
+    .menuRail h2 { font-size:18px; }
+    .menuRail h2 .ic { width:22px; height:22px; }
+    .menuRail p { font-size:12px; line-height:1.4; }
+    #menuStats { font-size:12px; font-weight:700; color:var(--amber2); }
+    .tileGrid { grid-template-columns:repeat(3,minmax(0,1fr));
+      grid-auto-rows:minmax(72px,1fr); gap:8px; overflow-y:auto; touch-action:pan-y;
+      -webkit-overflow-scrolling:touch; padding-right:2px; }
+    .tile { padding:8px 5px; gap:5px; font-size:12.5px; font-weight:800; border-radius:13px; }
+    .tile .ic { width:28px; height:28px; }
+    #menuLogout { flex:none; width:100%; height:52px; font-size:15px;
+      writing-mode:horizontal-tb; letter-spacing:.03em; position:sticky; bottom:0; }
+  }
   /* ---------- landing / main menu ---------- */
   #startOverlay { position:fixed; inset:0; z-index:20; display:none; align-items:center;
     justify-content:center; background:radial-gradient(ellipse at 50% 30%, #1c2739 0%, #0a0d12 72%);
@@ -199,17 +234,49 @@
     border:none; border-radius:12px; padding:15px; font-size:17px; font-weight:950; cursor:pointer; }
   #loginBtn { width:100%; background:#18202f; color:#fff; border:1px solid #33415a;
     border-radius:12px; padding:13px; font-size:15px; font-weight:850; cursor:pointer; margin-top:10px; }
-  /* portrait: still fully usable, tighter HUD */
+  /* Portrait HUD/panels: nothing overlaps the menu or each other. */
   @media (orientation:portrait) {
-    .hud { max-width:74vw; } #hint { display:none; }
-    #joyBase { width:118px; height:118px; } #zoomBtns { right:calc(148px + env(safe-area-inset-right)); }
-    #feed { max-width:52vw; bottom:calc(150px + env(safe-area-inset-bottom)); }
-    .menuRail { flex-basis:128px; } .menuRail p { display:none; }
-    .tileGrid { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); }
-    .tile { min-height:92px; font-size:13px; } #menuLogout { flex-basis:58px; }
-    .titleRail { width:50px; } .panelBody { padding:13px; }
+    .hud { max-width:57vw; gap:5px; }
+    .hudChips { flex-wrap:wrap; max-width:57vw; }
+    .chip { font-size:11.5px; padding:4px 8px; }
+    #playerCard { padding:7px 10px; }
+    #nameChip { font-size:14px; } #cardSub { font-size:11px; }
+    .barWrap { width:64px; }
+    .iconBtn { width:44px; height:44px; border-radius:12px; }
+    #rightHud { gap:6px; }
+    #shoutBtn { width:46px; height:46px; }
+    /* Action pill + zone chip move bottom-centre above the joystick so they
+       can never overlap the player card in portrait. */
+    #actionBtn { position:fixed; left:50%; transform:translateX(-50%);
+      bottom:calc(150px + env(safe-area-inset-bottom)); z-index:6;
+      padding:12px 18px; font-size:13.5px; max-width:64vw; white-space:nowrap;
+      overflow:hidden; text-overflow:ellipsis; }
+    #actionBtn:active { transform:translateX(-50%) scale(.97); }
+    #zoneLabel { position:fixed; left:50%; transform:translateX(-50%);
+      bottom:calc(204px + env(safe-area-inset-bottom)); z-index:6;
+      font-size:11.5px; padding:5px 10px; max-width:64vw; text-align:center;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #hint { display:none; }
+    #joyBase { width:118px; height:118px; }
+    #zoomBtns { right:calc(148px + env(safe-area-inset-right)); }
+    #feed { max-width:44vw; bottom:calc(150px + env(safe-area-inset-bottom)); }
+    /* Panel title rail becomes a top bar; content full width and scrolls. */
+    .panelFlex { flex-direction:column; }
+    .titleRail { width:auto; height:52px; flex-direction:row; align-items:center;
+      padding:6px 10px; gap:10px; border-right:none; border-bottom:1px solid var(--line); }
+    .titleRail .railTitle { writing-mode:horizontal-tb; transform:none;
+      font-size:14px; letter-spacing:.16em; }
+    .railClose { width:40px; height:40px; }
+    .panelBody { padding:13px; min-height:0; width:100%; }
+    .miniCard { flex-basis:164px; }
+    .statGrid { grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); }
   }
-  @media (max-height:430px) { .tile { min-height:86px; } .tile .ic { width:27px; height:27px; } }
+  @media (orientation:landscape) and (max-height:430px) {
+    .titleRail { width:54px; }
+    .hud { max-width:min(56vw,320px); }
+    #joyBase { width:112px; height:112px; }
+    #zoomBtns { right:calc(142px + env(safe-area-inset-right)); bottom:calc(24px + env(safe-area-inset-bottom)); }
+  }
   /* Main-menu mode: landing only — no HUD/joystick/buttons/feed/panels/menu. */
   body.menu-open .hud, body.menu-open #rightHud, body.menu-open #joyBase,
   body.menu-open #zoomBtns, body.menu-open #feed, body.menu-open .panel,
@@ -808,14 +875,18 @@ function renderActions() {
     }, S.bank <= 0));
   }
 }
+function closeBlockMenu() {
+  const bm = $("blockMenu"); if (bm) bm.classList.remove("open");
+  document.body.classList.remove("block-open");
+}
 function openPanel(id) {
   for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
-  $("blockMenu").classList.remove("open");
+  closeBlockMenu();
   $(id).style.display = "block";
 }
 function closePanels() {
   for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
-  const bm = $("blockMenu"); if (bm) bm.classList.remove("open");
+  closeBlockMenu();
 }
 function setStartTab(login) {
   $("tabNew").classList.toggle("sel", !login);
@@ -900,16 +971,17 @@ function openBlockMenu() {
       bd.textContent = unreadMail; b.appendChild(bd);
     }
     b.addEventListener("click", () => {
-      $("blockMenu").classList.remove("open");
+      closeBlockMenu();
       if (id === "shoutbox") { openPanel("shoutPanel"); $("shoutInput").focus(); }
       else openHub(id);
     });
     grid.appendChild(b);
   }
   $("blockMenu").classList.add("open");
+  document.body.classList.add("block-open");
 }
 $("menuBtn").addEventListener("click", openBlockMenu);
-$("menuClose").addEventListener("click", () => $("blockMenu").classList.remove("open"));
+$("menuClose").addEventListener("click", closeBlockMenu);
 $("menuLogout").addEventListener("click", doLogout);
 $("eventsBtn").addEventListener("click", () => openHub("events"));
 $("mailBtn").addEventListener("click", () => openHub("mail"));
@@ -1230,11 +1302,18 @@ function makeSign(text, wTiles, bg, fg) {
   return m;
 }
 
+// Portrait phones get a wider vertical FOV so the narrow aspect does not
+// crop the world to a keyhole; landscape keeps the recording's 58.
+function camFov(aspect) {
+  if (aspect >= 1) return 58;
+  const t = Math.min(1, Math.max(0, (1 - aspect) / 0.55)); // 1 at aspect<=0.45
+  return 58 + t * 20; // up to 78 in tall portrait
+}
 function buildWorld() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color("#33465e");
   scene.fog = new THREE.Fog("#33465e", 55, 130);
-  camera3d = new THREE.PerspectiveCamera(58, viewW / Math.max(1, viewH), 0.1, 300);
+  camera3d = new THREE.PerspectiveCamera(camFov(viewW / Math.max(1, viewH)), viewW / Math.max(1, viewH), 0.1, 300);
 
   scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a4234, 0.85));
   sunLight = new THREE.DirectionalLight(0xfff2dd, 1.05);
@@ -1537,8 +1616,9 @@ function makeNameplate(text, isMe) {
   c.fillText(text.slice(0, 26), 192, 42);
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({
     map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false }));
-  spr.scale.set(2.15, 0.45, 1);
-  spr.position.y = 2.32;
+  spr.scale.set(1.3, 0.27, 1);
+  spr.position.y = 2.28;
+  spr.userData.isMe = !!isMe;
   return spr;
 }
 function buildCharacter(appearance, color, isGuard) {
@@ -1728,7 +1808,11 @@ function resize() {
     renderer.setPixelRatio(Math.min(dpr, cap));
     renderer.setSize(viewW, viewH, false);
   }
-  if (camera3d) { camera3d.aspect = viewW / Math.max(1, viewH); camera3d.updateProjectionMatrix(); }
+  if (camera3d) {
+    camera3d.aspect = viewW / Math.max(1, viewH);
+    camera3d.fov = camFov(camera3d.aspect);
+    camera3d.updateProjectionMatrix();
+  }
 }
 window.addEventListener("resize", resize);
 resize();
@@ -1800,10 +1884,17 @@ function draw() {
     animateCharacter(m, p.phase, Math.hypot(p.tx - p.x, p.ty - p.y) > 0.03, dt);
   }
 
-  // Third-person orbit camera, smoothed; closer/higher inside your cell.
+  // Third-person orbit camera, smoothed. Portrait pulls back (and higher in
+  // the cell, looking over the walls instead of filling the screen with
+  // them); landscape keeps the recording framing.
   const inCell = currentZone && currentZone.id === "cell";
-  const dist = inCell ? Math.min(cam.dist, 7.5) : cam.dist;
-  const pitch = inCell ? Math.max(cam.pitch, 0.62) : cam.pitch;
+  const aspect = viewW / Math.max(1, viewH);
+  const portrait = aspect < 1;
+  const distFactor = portrait ? Math.min(1.65, Math.pow(1 / aspect, 0.65)) : 1;
+  const dist = inCell
+    ? (portrait ? Math.max(10.5, cam.dist * 1.25) : Math.min(cam.dist, 7.5))
+    : cam.dist * distFactor;
+  const pitch = inCell ? Math.max(cam.pitch, portrait ? 0.88 : 0.62) : cam.pitch;
   _camTarget.set(wx(me.x), 1.55, wz(me.y));
   _camPos.set(
     _camTarget.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist,
@@ -1815,6 +1906,21 @@ function draw() {
     camera3d.position.lerp(_camPos, Math.min(1, dt * 7));
   }
   camera3d.lookAt(_camTarget);
+  // Nameplates: cap on-screen size. Scale with camera distance but clamp
+  // hard, and shrink further in portrait, so a plate can never fill the
+  // screen (own plate smallest of all).
+  const plateCap = portrait ? 1.15 : 1.5;
+  const sizePlate = (parts) => {
+    if (!parts || !parts.plate) return;
+    const d = camera3d.position.distanceTo(parts.group.position);
+    let w = Math.max(0.8, Math.min(plateCap, d * 0.105));
+    if (parts.plate.userData.isMe) w *= 0.78;
+    parts.plate.scale.set(w, w / 4.8, 1);
+  };
+  sizePlate(myMesh);
+  for (const m of guardMeshes) sizePlate(m);
+  for (const m of aiMeshes) sizePlate(m);
+  for (const entry of remoteMeshes.values()) sizePlate(entry.parts);
   renderer.render(scene, camera3d);
 }
 
