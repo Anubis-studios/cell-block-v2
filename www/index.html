@@ -1875,6 +1875,17 @@ function renderHub(tab) {
       let r = row();
       r.appendChild(hubBtn("Sync save now", "Push this device's progress to the server", () => { syncNow(); toast("Syncing…"); }));
       r.appendChild(hubBtn("Upload device save", "Overwrite server save with this device's", () => { syncNow(); toast("Uploaded."); }));
+      note("Forgotten your codeword? You're logged in on this device, so you can set a new one now — no old codeword needed.");
+      box.appendChild(hubInput("newCode", "New codeword (4+ characters)", "password"));
+      box.appendChild(hubInput("newCode2", "Confirm new codeword", "password"));
+      r = row();
+      r.appendChild(hubBtn("Change codeword", "Use the new codeword next time you log in", () => {
+        const a = val("newCode"), b = val("newCode2");
+        if (a.length < 4) { toast("New codeword needs at least 4 characters."); return; }
+        if (a !== b) { toast("Codewords don't match — try again."); return; }
+        if (!account || !account.token) { toast("Log in first, then change your codeword."); return; }
+        if (!wsSend({ type: "change_codeword", token: account.token, newCodeword: a })) toast("Offline — try again when Online.");
+      }));
       r = row();
       r.appendChild(hubBtn("Log out", "Progress stays on this device too", () => {
         wsSend({ type: "logout" }); account = null; persistAccount(); renderHub("account"); toast("Logged out.");
