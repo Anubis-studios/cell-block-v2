@@ -491,6 +491,23 @@ function handleLogin(ws, msg) {
   authOk(ws, account, issueSession(account), gained);
 }
 
+// Logout invalidates the session token server-side (memory + DB), so the
+// same token can never token-restore again — on this or any other device.
+function handleLogout(ws, msg) {
+  const token = String(msg.token || "");
+  let prisonerId = ws.auth ? ws.auth.prisonerId : null;
+  if (token) {
+    const hash = tokenHash(token);
+    const sess = store.sessions.get(hash);
+    if (sess) prisonerId = sess.prisonerId;
+    store.sessions.delete(hash);
+    dbq("DELETE FROM sessions WHERE token_hash=$1", [hash]);
+  }
+  ws.auth = null;
+  if (prisonerId) audit(prisonerId, "logout", "session token invalidated");
+  return result(ws, "logout", true, "Logged out.");
+}
+
 function handleAuthToken(ws, msg) {
   const s = store.sessions.get(tokenHash(msg.token || ""));
   if (!s || s.expires <= Date.now()) return result(ws, "auth_token", false, "Session expired — log in again.");
@@ -843,7 +860,7 @@ wss.on("connection", (ws) => {
       if (msg.type === "register") return handleRegister(ws, msg);
       if (msg.type === "login") return handleLogin(ws, msg);
       if (msg.type === "auth_token") return handleAuthToken(ws, msg);
-      if (msg.type === "logout") { ws.auth = null; return result(ws, "logout", true, "Logged out."); }
+      if (msg.type === "logout") return handleLogout(ws, msg);
 
       if (AUTHED_TYPES.has(msg.type)) {
         const account = requireAuth(ws, msg);
