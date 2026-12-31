@@ -1698,6 +1698,7 @@ let account = null; // {prisonerId, token, isOwner, name}
 try { account = JSON.parse(localStorage.getItem("cbv2_account") || "null"); } catch (e) { account = null; }
 let serverData = { market: null, bounties: [], mail: [], notices: [], gangs: [], roster: [], meta: { banner: "", news: "", events: [] }, audit: [], ownerAccounts: [] };
 let unreadMail = 0;
+let pendingRegister = false;
 let syncTimer = 0;
 let suppressSync = false;
 function persistAccount() {
@@ -1751,7 +1752,14 @@ function onServerMessage(msg) {
     if (msg.meta) serverData.meta = msg.meta;
     unreadMail = msg.unreadMail || 0;
     applyServerSave(msg.save, true);
-    toast("Logged in as " + msg.name + " (" + msg.prisonerId + ")" + (msg.isOwner ? " — OWNER" : ""));
+    if (pendingRegister) {
+      pendingRegister = false;
+      toast("Registered! Your Prisoner ID is " + msg.prisonerId + " — save it!");
+      feed("Your Prisoner ID: " + msg.prisonerId + " — save this plus your codeword. You can also log in with your inmate name.", "sys");
+      openHub("account");
+    } else {
+      toast("Logged in as " + msg.name + " (" + msg.prisonerId + ")" + (msg.isOwner ? " — OWNER" : ""));
+    }
     if (msg.interestGained > 0) feed("Bank interest credited: +$" + msg.interestGained.toFixed(2), "sys");
     if (serverData.meta.banner) feed(serverData.meta.banner, "sys");
     requestAll(); refreshHud(); renderHub(currentHub);
@@ -1840,9 +1848,30 @@ function renderHub(tab) {
 
   if (tab === "account") {
     if (account) {
-      note("Logged in as " + account.name + " · Prisoner ID " + account.prisonerId +
-        (account.isOwner ? " · OWNER of this prison" : "") +
-        ". Your save syncs to the server and follows you across Android, Web and Windows.");
+      const card = el("div", "");
+      card.style.cssText = "background:#141c2a;border:2px solid #e8871e;border-radius:16px;padding:16px;margin:8px 0;text-align:center";
+      const idLine = el("div", "", "Your Prisoner ID: " + (account.prisonerId || "—"));
+      idLine.style.cssText = "font-size:26px;font-weight:800;letter-spacing:1px;color:#ffb347;word-break:break-all";
+      card.appendChild(idLine);
+      const nameLine = el("div", "", "Inmate: " + (account.name || "") + (account.isOwner ? "  👑 OWNER" : ""));
+      nameLine.style.cssText = "font-size:17px;font-weight:700;margin-top:6px";
+      card.appendChild(nameLine);
+      const saveLine = el("div", "", "Save your Prisoner ID + codeword. On another device you can log in with your Prisoner ID OR your inmate name.");
+      saveLine.style.cssText = "font-size:13px;opacity:.85;margin-top:6px";
+      card.appendChild(saveLine);
+      box.appendChild(card);
+      let r0 = row();
+      r0.appendChild(hubBtn("Copy Prisoner ID", account.prisonerId || "", async () => {
+        const id = account.prisonerId || "";
+        try { await navigator.clipboard.writeText(id); toast("Copied " + id); }
+        catch (e) {
+          const ta = document.createElement("textarea"); ta.value = id;
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); toast("Copied " + id); } catch (e2) { toast("Your Prisoner ID: " + id); }
+          ta.remove();
+        }
+      }));
+      note("Your save syncs to the server and follows you across Android, Web and Windows.");
       let r = row();
       r.appendChild(hubBtn("Sync save now", "Push this device's progress to the server", () => { syncNow(); toast("Syncing…"); }));
       r.appendChild(hubBtn("Upload device save", "Overwrite server save with this device's", () => { syncNow(); toast("Uploaded."); }));
@@ -1858,14 +1887,15 @@ function renderHub(tab) {
       box.appendChild(hubInput("regCode", "Choose a codeword (4+ characters)", "password"));
       let r = row();
       r.appendChild(hubBtn("Register new inmate", "Get a Prisoner ID + server save", () => {
-        if (!wsSend({ type: "register", name: val("regName") || S.name, codeword: val("regCode"), initialSave: S })) toast("Offline — try again when Online.");
+        pendingRegister = true;
+        if (!wsSend({ type: "register", name: val("regName") || S.name, codeword: val("regCode"), initialSave: S })) { pendingRegister = false; toast("Offline — try again when Online."); }
       }));
       box.appendChild(el("p", "", "Already registered?"));
-      box.appendChild(hubInput("loginId", "Prisoner ID (e.g. CB-1A2B3C)", "text"));
+      box.appendChild(hubInput("loginId", "Prisoner ID or inmate name", "text"));
       box.appendChild(hubInput("loginCode", "Codeword", "password"));
       r = row();
       r.appendChild(hubBtn("Log in", "Pull your server save to this device", () => {
-        if (!wsSend({ type: "login", prisonerId: val("loginId"), codeword: val("loginCode") })) toast("Offline — try again when Online.");
+        if (!wsSend({ type: "login", login: val("loginId"), prisonerId: val("loginId"), codeword: val("loginCode") })) toast("Offline — try again when Online.");
       }));
     }
   }
@@ -2307,7 +2337,7 @@ function boot() {
       overlay.style.display = "none";
       connect();
       openHub("account");
-      feed("Log in with your Prisoner ID + codeword — your save follows you.", "sys");
+      feed("Log in with your Prisoner ID or inmate name + codeword — your save follows you.", "sys");
     });
     $("startBtn").addEventListener("click", () => {
       S.name = ($("nameInput").value.trim() || "Inmate").slice(0, 24);
