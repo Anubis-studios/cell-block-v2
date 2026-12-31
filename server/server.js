@@ -355,6 +355,15 @@ function findAccounts(ref) {
     if (a.prisonerId.toUpperCase() === upper) byId.push(a);
     else if (a.name.toLowerCase() === lower) byName.push(a);
   }
+  // Legacy duplicate names (registered before duplicate-blocking): if several
+  // name matches also share the codeword, login must land on the Owner
+  // account, then the earliest created. Exact ID matches still come first.
+  const createdMs = (a) => {
+    const t = a.createdAt instanceof Date ? a.createdAt.getTime() : Date.parse(a.createdAt);
+    return Number.isFinite(t) ? t : 0;
+  };
+  byName.sort((a, b) =>
+    (Number(b.isOwner) - Number(a.isOwner)) || (createdMs(a) - createdMs(b)));
   return byId.concat(byName);
 }
 function ownerAccount() {
