@@ -41,6 +41,9 @@ jobs:
       - name: Sync web assets into Android project
         run: npx cap sync android
 
+      - name: Cell Block V2 launcher icon + dark splash
+        run: python3 tools/make-icons.py --android
+
       - name: Lock Android app to landscape
         run: |
           python3 - <<'PYEOF'
