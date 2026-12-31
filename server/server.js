@@ -500,6 +500,31 @@ function handleAuthToken(ws, msg) {
   authOk(ws, account, null, applyInterest(account));
 }
 
+// Change codeword from an authenticated session, so a logged-in player who
+// has forgotten their codeword is never locked out. The session token is the
+// credential: it must be present, valid, and belong to this account.
+function handleChangeCodeword(ws, msg, account) {
+  const s = store.sessions.get(tokenHash(msg.token || ""));
+  if (!s || s.expires <= Date.now() || s.prisonerId !== account.prisonerId) {
+    return result(ws, "change_codeword", false, "Session expired — log in again before changing your codeword.");
+  }
+  const newCodeword = String(msg.newCodeword || "");
+  if (newCodeword.length < 4) {
+    return result(ws, "change_codeword", false, "New codeword needs at least 4 characters.");
+  }
+  account.salt = crypto.randomBytes(16).toString("hex");
+  account.codewordHash = hashCodeword(newCodeword, account.salt);
+  persistAccount(account);
+  // Revoke every other session for this account; keep the current one alive.
+  const keep = tokenHash(msg.token);
+  for (const [hash, sess] of store.sessions) {
+    if (sess.prisonerId === account.prisonerId && hash !== keep) store.sessions.delete(hash);
+  }
+  dbq("DELETE FROM sessions WHERE prisoner_id=$1 AND token_hash<>$2", [account.prisonerId, keep]);
+  audit(account.prisonerId, "change_codeword", "codeword changed from authenticated session");
+  return result(ws, "change_codeword", true, "Codeword changed. Use the new codeword next time you log in.");
+}
+
 function handleSave(ws, msg) {
   const account = requireAuth(ws, msg);
   if (!account) return result(ws, "save", false, "Log in to sync your save.");
@@ -794,7 +819,7 @@ function handleOwner(ws, msg, account) {
 // Connection handling (presence backwards-compatible + accounts/economy)
 // ---------------------------------------------------------------------------
 const AUTHED_TYPES = new Set([
-  "save", "get_market", "market_list", "market_cancel", "market_buy",
+  "save", "change_codeword", "get_market", "market_list", "market_cancel", "market_buy",
   "get_bounties", "bounty_place", "bounty_claim", "transfer",
   "get_mail", "mail_send", "mail_read", "get_notices", "notice_post",
   "get_gangs", "gang_create", "gang_join", "gang_claim",
@@ -825,6 +850,7 @@ wss.on("connection", (ws) => {
         if (!account) return result(ws, msg.type, false, "Log in first (Account panel).");
         if (account.banned) return result(ws, msg.type, false, "This account is banned.");
         if (msg.type === "save") return handleSave(ws, msg);
+        if (msg.type === "change_codeword") return handleChangeCodeword(ws, msg, account);
         if (msg.type.startsWith("market") || msg.type === "get_market") return handleMarket(ws, msg, account);
         if (msg.type.startsWith("bounty") || msg.type === "get_bounties") return handleBounty(ws, msg, account);
         if (msg.type === "owner") return handleOwner(ws, msg, account);
