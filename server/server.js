@@ -340,14 +340,22 @@ function leaveRoom(ws) {
   ws.session = null;
 }
 function findAccount(ref) {
-  if (!ref) return null;
+  return findAccounts(ref)[0] || null;
+}
+// All accounts matching a Prisoner ID (exact, case-insensitive) OR inmate
+// name (case-insensitive). Login tries each candidate's codeword hash so
+// legacy duplicate names still work; new duplicates are rejected at register.
+function findAccounts(ref) {
+  if (!ref) return [];
   const key = String(ref).trim();
-  if (store.accounts.has(key)) return store.accounts.get(key);
-  const upper = key.toUpperCase();
+  if (!key) return [];
+  const upper = key.toUpperCase(), lower = key.toLowerCase();
+  const byId = [], byName = [];
   for (const a of store.accounts.values()) {
-    if (a.prisonerId.toUpperCase() === upper || a.name.toLowerCase() === key.toLowerCase()) return a;
+    if (a.prisonerId.toUpperCase() === upper) byId.push(a);
+    else if (a.name.toLowerCase() === lower) byName.push(a);
   }
-  return null;
+  return byId.concat(byName);
 }
 function ownerAccount() {
   for (const a of store.accounts.values()) if (a.isOwner) return a;
@@ -429,6 +437,13 @@ function handleRegister(ws, msg) {
   const codeword = String(msg.codeword || "");
   if (!name) return result(ws, "register", false, "Pick an inmate name.");
   if (codeword.length < 4) return result(ws, "register", false, "Codeword needs at least 4 characters.");
+  // Inmate names are login identifiers too, so keep them unique
+  // (case-insensitive). Existing accounts are unaffected.
+  for (const a of store.accounts.values()) {
+    if (a.name.toLowerCase() === name.toLowerCase()) {
+      return result(ws, "register", false, "That inmate name is taken — pick another, or log in with it if it's yours.");
+    }
+  }
   let prisonerId = cleanId(msg.prisonerId).toUpperCase();
   if (prisonerId && store.accounts.has(prisonerId)) {
     return result(ws, "register", false, "That Prisoner ID is taken.");
@@ -454,9 +469,13 @@ function handleRegister(ws, msg) {
 }
 
 function handleLogin(ws, msg) {
-  const account = findAccount(msg.prisonerId);
-  if (!account || !verifyCodeword(account, String(msg.codeword || ""))) {
-    return result(ws, "login", false, "Prisoner ID or codeword not recognised.");
+  // Accept Prisoner ID or inmate name (case-insensitive, trimmed).
+  const ref = msg.login || msg.prisonerId || msg.name || "";
+  const candidates = findAccounts(ref);
+  const account = candidates.find(a => verifyCodeword(a, String(msg.codeword || "")));
+  if (!account) {
+    // Generic error: don't leak whether the ID/name exists.
+    return result(ws, "login", false, "Prisoner ID, inmate name or codeword not recognised.");
   }
   if (account.banned) return result(ws, "login", false, "This account is banned. Contact the owner.");
   const gained = applyInterest(account);
