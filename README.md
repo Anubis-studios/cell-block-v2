@@ -10,7 +10,11 @@ One game, one public server, three platforms:
 | Multiplayer server | Node.js + `ws` WebSocket server on Render | `server/` |
 
 The client is fully self-contained (no CDNs, no portal wrappers), so it plays
-offline in the Android WebView and as an installed PWA. When the server URL is
+offline in the Android WebView and as an installed PWA. The 3D world uses
+Three.js r128 (MIT, © Three.js Authors), bundled locally at
+`www/vendor/three.min.js` (downloaded from cdnjs:
+cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js) and referenced
+relatively — no runtime CDN dependency. When the server URL is
 set, every platform connects to the same `wss://` server and players see each
 other in the same prison in real time.
 
@@ -52,8 +56,11 @@ Until step 3 is done, the game runs fully playable offline and shows
 
 ## Gameplay notes
 
-- **Controls:** virtual joystick (touch), WASD/arrow keys, drag to pan the
-  camera (double-tap to re-centre), contextual action button in each zone.
+- **Controls:** true third-person 3D. Virtual joystick (touch, camera-relative)
+  or WASD/arrow keys to move, swipe-drag to orbit the camera (double-tap to
+  re-centre behind you), pinch / mouse-wheel / +/− buttons to zoom,
+  contextual ACT button in each zone. Graphics auto-tune (pixel-ratio cap,
+  shadows off) if a phone struggles.
   The PWA manifest uses `orientation: "any"` so phones work in portrait and
   landscape.
 - **Zones:** your cell, cell block, yard, noticeboard, graveyard, hallways,
@@ -104,7 +111,7 @@ Until step 3 is done, the game runs fully playable offline and shows
 ## Repository layout
 
 ```
-www/            Standalone game client (index.html, manifest.json, sw.js, icons/)
+www/            Standalone game client (index.html, vendor/three.min.js, manifest.json, sw.js, icons/)
 server/         Node.js WebSocket server (deploy this folder to Render)
 package.json    Capacitor wrapper dependencies
 capacitor.config.json
