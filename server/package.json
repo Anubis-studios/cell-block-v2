@@ -1,1 +1,1 @@
-{"dependencies":{"ws":"^8.18.0"},"description":"Cell Block V2 unified multiplayer WebSocket server","engines":{"node":">=18"},"main":"server.js","name":"cell-block-v2-server","scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
+{"dependencies":{"pg":"^8.23.1","ws":"^8.18.0"},"description":"Cell Block V2 unified multiplayer WebSocket server","engines":{"node":">=18"},"main":"server.js","name":"cell-block-v2-server","scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
