@@ -98,6 +98,16 @@
   .swatch.sel { border-color:#fff; transform:scale(1.12); }
   #startBtn { width:100%; background:#e8871e; color:#fff; border:none; border-radius:12px;
     padding:15px; font-size:17px; font-weight:900; cursor:pointer; letter-spacing:.03em; }
+  .hubTab { background:#1e2939; color:#eef2f9; border:1px solid #3a4a66; border-radius:999px;
+    padding:7px 12px; font-size:13px; font-weight:700; cursor:pointer; }
+  .hubTab.sel { background:#e8871e; border-color:#e8871e; color:#fff; }
+  #hubTabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  #hubPanel { max-height:78vh; }
+  .panel h3 { font-size:14px; margin:12px 0 6px; color:#f0a24a; }
+  .panel input[type="password"], .panel input[type="number"], .panel select {
+    width:100%; background:#0d1220; color:#eef2f9; border:1px solid #3a4a66;
+    border-radius:10px; padding:11px; font-size:15px; margin-bottom:8px;
+    user-select:text; -webkit-user-select:text; }
   @media (max-width:560px) { .chip { font-size:12px; padding:3px 7px; } .barWrap { width:48px; } }
 </style>
 </head>
@@ -153,11 +163,26 @@
   spend 5 favours to become <b>Respected</b>.</p>
   <p id="menuStats"></p>
   <div class="row">
+    <button class="actBtn" id="hubAccountBtn">Account<small>Register / log in — server save</small></button>
+    <button class="actBtn" id="hubSurgeonBtn">The Surgeon<small>12-category look customiser</small></button>
+  </div>
+  <div class="row">
+    <button class="actBtn" id="hubMarketBtn">Market &amp; Bounties<small>Player trading, hits, gangs, mail</small></button>
+    <button class="actBtn" id="hubCellBtn">My Cell<small>Furniture, presets, knock-through</small></button>
+  </div>
+  <div class="row">
     <button class="actBtn" id="exportBtn">Export save code<small>Copy your progress to another device</small></button>
     <button class="actBtn" id="importBtn">Import save code<small>Replace progress from a code</small></button>
   </div>
   <textarea id="saveCodeBox" rows="3" placeholder="Save code appears / paste here" style="display:none"></textarea>
   <button class="closeBtn" data-close="menuPanel">Close</button>
+</div>
+
+<div class="panel" id="hubPanel">
+  <h2 id="hubTitle">Hub</h2>
+  <div id="hubTabs"></div>
+  <div id="hubBody"></div>
+  <button class="closeBtn" data-close="hubPanel">Close</button>
 </div>
 
 <div id="toast"></div>
@@ -166,7 +191,7 @@
   <div class="startCard">
     <h1>CELL BLOCK <span>V2</span></h1>
     <p>Fresh meat. Pick a name and your colours — your Prisoner ID, progress,
-    cash and cell are saved on this device. When the server is connected,
+    cash and cell save on this device, and to your server account once you register (Menu → Account). When the server is connected,
     everyone plays in the same prison, live.</p>
     <input type="text" id="nameInput" maxlength="24" placeholder="Inmate name" autocomplete="off">
     <div class="swatches" id="swatches"></div>
@@ -216,6 +241,8 @@ function defaultSave() {
     hp: 100, energy: 100, heat: 0, favours: 0, respected: false,
     comfort: 0, wins: 0, losses: 0, jobsDone: 0, crimesDone: 0,
     inventory: {}, notices: [], startDate: todayKey(), lastInterestDate: todayKey(),
+    appearance: null, appearancePresets: [], gang: "",
+    cell: { name: "My Cell", knockThrough: false, furniture: [], presets: [] },
     x: 6.5, y: 6.5
   };
 }
@@ -227,8 +254,9 @@ try {
 let saveTimer = 0;
 function save(immediate) {
   const write = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
-  if (immediate) { write(); return; }
+  if (immediate) { write(); if (typeof scheduleServerSync === "function") scheduleServerSync(); return; }
   clearTimeout(saveTimer); saveTimer = setTimeout(write, 400);
+  if (typeof scheduleServerSync === "function") scheduleServerSync();
 }
 
 // Banking: real calendar days only. Interest compounds once per elapsed day.
@@ -681,14 +709,18 @@ function connect() {
     setStatus("online", "Online");
     ws.send(JSON.stringify({
       type: "join", roomId: ROOM_ID, playerId,
-      name: S.name || "Inmate", color: S.color, x: me.x, y: me.y, dir: me.dir, level: S.level
+      prisonerId: account ? account.prisonerId : "",
+      name: S.name || "Inmate", color: S.color, x: me.x, y: me.y, dir: me.dir, level: S.level,
+      appearance: S.appearance
     }));
+    if (account && account.token) ws.send(JSON.stringify({ type: "auth_token", token: account.token }));
     lastSentPos = { x: me.x, y: me.y, dir: me.dir };
     feed("Connected. You are in the shared prison.", "sys");
   });
   ws.addEventListener("message", (event) => {
     let msg;
     try { msg = JSON.parse(event.data); } catch (e) { return; }
+    if (typeof onServerMessage === "function" && onServerMessage(msg)) return;
     if (msg.type === "welcome" && Array.isArray(msg.players)) {
       remotePlayers.clear();
       for (const p of msg.players) upsertRemote(p);
@@ -739,12 +771,13 @@ function upsertRemote(p) {
     existing.name = String(p.name || existing.name).slice(0, 24);
     existing.color = /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : existing.color;
     existing.level = Number(p.level) || existing.level;
+    if (p.appearance) existing.appearance = p.appearance;
   } else {
     remotePlayers.set(p.playerId, {
       x, y, tx: x, ty: y, dir: p.dir || "down",
       name: String(p.name || "Inmate").slice(0, 24),
       color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : "#3e9be9",
-      level: Number(p.level) || 1, phase: Math.random() * 6
+      level: Number(p.level) || 1, appearance: p.appearance || null, phase: Math.random() * 6
     });
   }
 }
@@ -758,7 +791,8 @@ function sendState(now) {
   lastSentPos = { x: me.x, y: me.y, dir: me.dir };
   socket.send(JSON.stringify({
     type: "state", playerId, x: me.x, y: me.y, dir: me.dir,
-    name: S.name || "Inmate", color: S.color, level: S.level
+    prisonerId: account ? account.prisonerId : "",
+    name: S.name || "Inmate", color: S.color, level: S.level, appearance: S.appearance
   }));
 }
 function sendChat(text) {
@@ -870,7 +904,7 @@ function drawBox(x, y, w, h, height, color) {
   poly([b, c, cT, bT], shade(color, 0.52));       // front-right face
   poly([aT, bT, cT, dT], shade(color, 1.12));     // top
 }
-function drawCharacter(x, y, color, name, level, phase, moving, isGuard, isMe) {
+function drawCharacter(x, y, color, name, level, phase, moving, isGuard, isMe, appearance) {
   const [sx, sy] = iso(x, y, 0);
   const u = TH / 32;
   ctx.fillStyle = "rgba(0,0,0,.35)";
@@ -885,7 +919,7 @@ function drawCharacter(x, y, color, name, level, phase, moving, isGuard, isMe) {
   ctx.moveTo(sx + 4 * u, sy - 20 * u - bob); ctx.lineTo(sx + 4 * u - swing, sy - 2 * u);
   ctx.stroke();
   // torso
-  ctx.fillStyle = color;
+  ctx.fillStyle = appearance ? appearance.topColor : color;
   const tw = 21 * u, th = 24 * u, tx = sx - tw / 2, ty = sy - 46 * u - bob;
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(tx, ty, tw, th, 6 * u); else ctx.rect(tx, ty, tw, th);
@@ -899,9 +933,9 @@ function drawCharacter(x, y, color, name, level, phase, moving, isGuard, isMe) {
   ctx.moveTo(tx + tw - 2 * u, ty + 5 * u); ctx.lineTo(tx + tw + 3 * u + swing * 0.7, ty + 20 * u);
   ctx.stroke();
   // head + cap
-  ctx.fillStyle = "#e8b98d";
+  ctx.fillStyle = appearance ? appearance.skin : "#e8b98d";
   ctx.beginPath(); ctx.arc(sx, ty - 9 * u, 9.5 * u, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = isGuard ? "#1d2739" : shade(color, 0.75);
+  ctx.fillStyle = isGuard ? "#1d2739" : (appearance ? appearance.hairColor : shade(color, 0.75));
   ctx.beginPath(); ctx.arc(sx, ty - 12 * u, 9.5 * u, Math.PI, Math.PI * 2); ctx.fill();
   ctx.fillRect(sx - 11 * u, ty - 13.5 * u, 22 * u, 3 * u);
   // name label
@@ -966,10 +1000,10 @@ function draw() {
   }
   for (const p of remotePlayers.values()) {
     const moving = Math.hypot(p.tx - p.x, p.ty - p.y) > 0.03;
-    drawables.push({ depth: p.x + p.y, fn: () => drawCharacter(p.x, p.y, p.color, p.name, p.level, p.phase, moving, false, false) });
+    drawables.push({ depth: p.x + p.y, fn: () => drawCharacter(p.x, p.y, p.color, p.name, p.level, p.phase, moving, false, false, p.appearance) });
   }
   drawables.push({ depth: me.x + me.y, fn: () =>
-    drawCharacter(me.x, me.y, S.color, S.name || "Inmate", S.level, me.walkPhase, me.moving, false, true) });
+    drawCharacter(me.x, me.y, S.color, S.name || "Inmate", S.level, me.walkPhase, me.moving, false, true, S.appearance) });
   drawables.sort((a, b) => a.depth - b.depth);
   for (const d of drawables) d.fn();
 
@@ -1062,6 +1096,587 @@ function update(now) {
   requestAnimationFrame(update);
 }
 
+
+// --- accounts, server sync & hub panels -------------------------------------
+let account = null; // {prisonerId, token, isOwner, name}
+try { account = JSON.parse(localStorage.getItem("cbv2_account") || "null"); } catch (e) { account = null; }
+let serverData = { market: null, bounties: [], mail: [], notices: [], gangs: [], roster: [], meta: { banner: "", news: "", events: [] }, audit: [], ownerAccounts: [] };
+let unreadMail = 0;
+let syncTimer = 0;
+let suppressSync = false;
+function persistAccount() {
+  try {
+    if (account) localStorage.setItem("cbv2_account", JSON.stringify(account));
+    else localStorage.removeItem("cbv2_account");
+  } catch (e) { /* ignore */ }
+}
+function wsSend(obj) {
+  if (socket && socket.readyState === WebSocket.OPEN) { socket.send(JSON.stringify(obj)); return true; }
+  return false;
+}
+function scheduleServerSync() {
+  if (suppressSync || !account || !account.token) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => wsSend({ type: "save", token: account.token, save: S }), 1200);
+}
+function syncNow() { if (account && account.token) wsSend({ type: "save", token: account.token, save: S }); }
+function requestAll() {
+  for (const t of ["get_market", "get_bounties", "get_mail", "get_notices", "get_gangs", "get_roster", "get_meta"]) wsSend({ type: t });
+}
+function applyServerSave(serverSave, keepLocalIfRicher) {
+  if (!serverSave) return;
+  const localScore = (S.level || 1) * 1000 + (S.cash || 0) + (S.bank || 0);
+  const serverScore = (serverSave.level || 1) * 1000 + (serverSave.cash || 0) + (serverSave.bank || 0);
+  if (keepLocalIfRicher && localScore > serverScore + 500 && S.name) {
+    feed("This device's progress is ahead of the server save — uploading it to your account.", "sys");
+    syncNow();
+    return;
+  }
+  S = Object.assign(defaultSave(), serverSave);
+  if (!S.appearance) S.appearance = defaultAppearance();
+  if (!S.cell) S.cell = defaultSave().cell;
+  me.x = S.x || me.x; me.y = S.y || me.y;
+  suppressSync = true; save(true); suppressSync = false; refreshHud();
+}
+function defaultAppearance() {
+  return { skin: "#e8b98d", hairStyle: "short", hairColor: "#2b2b2b", facialHair: "none",
+    eyes: "normal", top: "tee", topColor: S.color || "#e8871e", trousers: "jeans",
+    shoes: "trainers", tattoo: "none", accessory: "none", build: 1, height: 1 };
+}
+if (!S.appearance) S.appearance = defaultAppearance();
+if (!S.cell) S.cell = defaultSave().cell;
+if (!Array.isArray(S.appearancePresets)) S.appearancePresets = [];
+
+function onServerMessage(msg) {
+  if (msg.type === "auth_ok") {
+    account = { prisonerId: msg.prisonerId, token: msg.token || (account && account.token),
+      isOwner: !!msg.isOwner, name: msg.name };
+    persistAccount();
+    if (msg.meta) serverData.meta = msg.meta;
+    unreadMail = msg.unreadMail || 0;
+    applyServerSave(msg.save, true);
+    toast("Logged in as " + msg.name + " (" + msg.prisonerId + ")" + (msg.isOwner ? " — OWNER" : ""));
+    if (msg.interestGained > 0) feed("Bank interest credited: +$" + msg.interestGained.toFixed(2), "sys");
+    if (serverData.meta.banner) feed(serverData.meta.banner, "sys");
+    requestAll(); refreshHud(); renderHub(currentHub);
+    return true;
+  }
+  if (msg.type === "save_ack") {
+    if (msg.save) { const keep = { x: me.x, y: me.y }; S = Object.assign(defaultSave(), msg.save); S.x = keep.x; S.y = keep.y; suppressSync = true; save(true); suppressSync = false; refreshHud(); }
+    return true;
+  }
+  if (msg.type === "result") {
+    if (msg.message) toast(msg.message);
+    if (msg.ok) requestAll();
+    renderHub(currentHub);
+    return true;
+  }
+  if (msg.type === "market") { serverData.market = msg; if (msg.save) applyServerSave(msg.save, false); renderHub(currentHub); return true; }
+  if (msg.type === "bounties") { serverData.bounties = msg.bounties || []; renderHub(currentHub); return true; }
+  if (msg.type === "mail") { serverData.mail = msg.mail || []; unreadMail = serverData.mail.filter(m => !m.read).length; renderHub(currentHub); return true; }
+  if (msg.type === "mail_new") { unreadMail += 1; toast("New mail from " + (msg.mail.fromName || "someone")); wsSend({ type: "get_mail" }); return true; }
+  if (msg.type === "notices") { serverData.notices = msg.notices || []; renderHub(currentHub); return true; }
+  if (msg.type === "gangs") { serverData.gangs = msg.gangs || []; renderHub(currentHub); return true; }
+  if (msg.type === "roster") { serverData.roster = msg.roster || []; renderHub(currentHub); return true; }
+  if (msg.type === "meta") { serverData.meta = msg.meta || serverData.meta; if (serverData.meta.banner) feed(serverData.meta.banner, "sys"); renderHub(currentHub); return true; }
+  if (msg.type === "audit") { serverData.audit = msg.audit || []; renderHub(currentHub); return true; }
+  if (msg.type === "owner_accounts") { serverData.ownerAccounts = msg.accounts || []; renderHub(currentHub); return true; }
+  return false;
+}
+
+// Hub UI ----------------------------------------------------------------------
+let currentHub = "account";
+const HUB_TABS = [
+  ["account", "Account"], ["surgeon", "The Surgeon"], ["cell", "My Cell"],
+  ["market", "Market"], ["bounties", "Bounties"], ["gangs", "Gangs"],
+  ["mail", "Mail"], ["notice", "Noticeboard"], ["roster", "Roster"],
+  ["events", "Events"], ["wiki", "Wiki & Rules"], ["owner", "Owner"]
+];
+function openHub(tab) {
+  currentHub = tab || currentHub;
+  openPanel("hubPanel");
+  if (account) requestAll();
+  renderHub(currentHub);
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function hubBtn(label, sub, fn, disabled) {
+  const b = el("button", "actBtn");
+  b.appendChild(document.createTextNode(label));
+  if (sub) b.appendChild(el("small", "", sub));
+  b.disabled = !!disabled;
+  b.addEventListener("click", fn);
+  return b;
+}
+function hubInput(id, placeholder, type) {
+  const i = el("input"); i.id = id; i.type = type || "text";
+  i.placeholder = placeholder; i.autocomplete = "off";
+  return i;
+}
+const val = (id) => { const e = $(id); return e ? e.value.trim() : ""; };
+function needAccount(box) {
+  if (account) return false;
+  box.appendChild(el("p", "", "Log in or register in the Account tab first — this needs your server account so it syncs across Android, Web and Windows."));
+  return true;
+}
+function renderHub(tab) {
+  const panel = $("hubPanel");
+  if (!panel || panel.style.display === "none") return;
+  currentHub = tab;
+  const tabs = $("hubTabs"); tabs.innerHTML = "";
+  for (const [id, label] of HUB_TABS) {
+    if (id === "owner" && !(account && account.isOwner)) continue;
+    const b = el("button", "hubTab" + (id === tab ? " sel" : ""),
+      label + (id === "mail" && unreadMail ? " (" + unreadMail + ")" : ""));
+    b.addEventListener("click", () => openHub(id));
+    tabs.appendChild(b);
+  }
+  $("hubTitle").textContent = (HUB_TABS.find(t => t[0] === tab) || ["", "Hub"])[1];
+  const box = $("hubBody"); box.innerHTML = "";
+  const row = () => { const r = el("div", "row"); box.appendChild(r); return r; };
+  const note = (t) => box.appendChild(el("p", "", t));
+  const item = (html) => { const d = el("div", "noticeItem"); d.innerHTML = html; box.appendChild(d); return d; };
+  const esc = (s) => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  if (tab === "account") {
+    if (account) {
+      note("Logged in as " + account.name + " · Prisoner ID " + account.prisonerId +
+        (account.isOwner ? " · OWNER of this prison" : "") +
+        ". Your save syncs to the server and follows you across Android, Web and Windows.");
+      let r = row();
+      r.appendChild(hubBtn("Sync save now", "Push this device's progress to the server", () => { syncNow(); toast("Syncing…"); }));
+      r.appendChild(hubBtn("Upload device save", "Overwrite server save with this device's", () => { syncNow(); toast("Uploaded."); }));
+      r = row();
+      r.appendChild(hubBtn("Log out", "Progress stays on this device too", () => {
+        wsSend({ type: "logout" }); account = null; persistAccount(); renderHub("account"); toast("Logged out.");
+      }));
+    } else {
+      note(netState === "online"
+        ? "Register to claim a Prisoner ID — the FIRST account registered becomes the prison Owner. Registering uploads this device's current progress as your starting server save, so nothing is lost."
+        : "Server unreachable right now — you're playing offline with the device save. Register/login when the status shows Online; progress syncs then.");
+      box.appendChild(hubInput("regName", "Inmate name", "text"));
+      box.appendChild(hubInput("regCode", "Choose a codeword (4+ characters)", "password"));
+      let r = row();
+      r.appendChild(hubBtn("Register new inmate", "Get a Prisoner ID + server save", () => {
+        if (!wsSend({ type: "register", name: val("regName") || S.name, codeword: val("regCode"), initialSave: S })) toast("Offline — try again when Online.");
+      }));
+      box.appendChild(el("p", "", "Already registered?"));
+      box.appendChild(hubInput("loginId", "Prisoner ID (e.g. CB-1A2B3C)", "text"));
+      box.appendChild(hubInput("loginCode", "Codeword", "password"));
+      r = row();
+      r.appendChild(hubBtn("Log in", "Pull your server save to this device", () => {
+        if (!wsSend({ type: "login", prisonerId: val("loginId"), codeword: val("loginCode") })) toast("Offline — try again when Online.");
+      }));
+    }
+  }
+
+  if (tab === "surgeon") {
+    note("The Surgeon: 12 categories, live preview, 10 preset slots. Your look is saved to your account and broadcast to other inmates.");
+    const cv = el("canvas"); cv.id = "surgeonCanvas"; cv.width = 240; cv.height = 280;
+    cv.style.cssText = "display:block;margin:0 auto 10px;background:#141c2a;border:1px solid #34425c;border-radius:14px;touch-action:none";
+    box.appendChild(cv);
+    let rot = 0.4;
+    const drawPreview = () => drawSurgeonPreview(cv, rot);
+    let dragging = false, lx = 0;
+    cv.addEventListener("pointerdown", e => { dragging = true; lx = e.clientX; });
+    cv.addEventListener("pointermove", e => { if (dragging) { rot += (e.clientX - lx) * 0.02; lx = e.clientX; drawPreview(); } });
+    cv.addEventListener("pointerup", () => dragging = false);
+    const A = S.appearance;
+    const cats = [
+      ["skin", "Skin", ["#f2c9a0", "#e8b98d", "#c98d5e", "#8a5a3b", "#5c3a26"]],
+      ["hairStyle", "Hair style", ["short", "mohawk", "long", "bald", "cap", "spiky"]],
+      ["hairColor", "Hair colour", ["#2b2b2b", "#6b4a2a", "#c9a227", "#b03a2e", "#3e9be9", "#e8e8e8"]],
+      ["facialHair", "Facial hair", ["none", "beard", "moustache", "goatee"]],
+      ["eyes", "Eyes", ["normal", "shades", "patch", "scar"]],
+      ["top", "Top", ["tee", "vest", "hoodie", "shirt", "jumpsuit"]],
+      ["topColor", "Top colour", ["#e8871e", "#3e9be9", "#35d07f", "#e0483e", "#9b59d0", "#f2d13d", "#39445a"]],
+      ["trousers", "Trousers", ["jeans", "shorts", "tracksuit", "orange"]],
+      ["shoes", "Shoes", ["trainers", "boots", "sandals"]],
+      ["tattoo", "Tattoo", ["none", "arm", "neck", "face"]],
+      ["accessory", "Accessory", ["none", "chain", "watch", "earring", "glasses"]]
+    ];
+    for (const [key, label, options] of cats) {
+      const r = row();
+      r.appendChild(el("span", "chip", label));
+      for (const opt of options) {
+        const isColor = opt.startsWith("#");
+        const b = el("button", "hubTab" + (A[key] === opt ? " sel" : ""), isColor ? "■" : opt);
+        if (isColor) b.style.color = opt;
+        b.addEventListener("click", () => {
+          A[key] = opt;
+          if (key === "topColor") S.color = opt;
+          save(); scheduleServerSync(); drawPreview(); renderHub("surgeon");
+        });
+        r.appendChild(b);
+      }
+    }
+    for (const [key, label, min, max] of [["build", "Build", 0.7, 1.4], ["height", "Height", 0.85, 1.15]]) {
+      const r = row();
+      r.appendChild(el("span", "chip", label));
+      const slider = el("input"); slider.type = "range"; slider.min = min; slider.max = max; slider.step = 0.01;
+      slider.value = A[key]; slider.style.flex = "1";
+      slider.addEventListener("input", () => { A[key] = Number(slider.value); drawPreview(); });
+      slider.addEventListener("change", () => { save(); scheduleServerSync(); });
+      r.appendChild(slider);
+    }
+    note("Presets (tap to apply, long list = save current into slot):");
+    let r = row();
+    for (let i = 0; i < 10; i++) {
+      const has = !!S.appearancePresets[i];
+      r.appendChild(hubBtn("Slot " + (i + 1) + (has ? "" : " (empty)"), has ? "Apply preset" : "Save current look", () => {
+        if (has) { S.appearance = JSON.parse(JSON.stringify(S.appearancePresets[i])); S.color = S.appearance.topColor; }
+        else S.appearancePresets[i] = JSON.parse(JSON.stringify(S.appearance));
+        save(); scheduleServerSync(); renderHub("surgeon"); toast(has ? "Preset applied." : "Preset saved to slot " + (i + 1) + ".");
+      }));
+      if (i % 2 === 1) r = row();
+    }
+    drawPreview();
+  }
+
+  if (tab === "cell") {
+    const cell = S.cell;
+    const size = cell.knockThrough ? 4 : 3;
+    note(cell.name + " — " + size + "×" + size + " layout, comfort Lv " + S.comfort +
+      ". Buy furniture, tap a placed piece to select, then tap a square to move it. Sell-back returns half price.");
+    box.appendChild(hubInput("cellName", "Cell name", "text"));
+    $("cellName").value = cell.name;
+    let r = row();
+    r.appendChild(hubBtn("Rename cell", "", () => { cell.name = val("cellName") || cell.name; save(); scheduleServerSync(); renderHub("cell"); }));
+    r.appendChild(hubBtn(cell.knockThrough ? "Knock-through done (4×4)" : "Knock through wall — $450",
+      cell.knockThrough ? "Bigger cell unlocked" : "Expand to a 4×4 layout", () => {
+        if (cell.knockThrough) return;
+        if (S.cash < 450) { toast("You need $450 cash."); return; }
+        S.cash -= 450; cell.knockThrough = true; S.comfort += 2;
+        save(true); scheduleServerSync(); refreshHud(); renderHub("cell"); toast("Wall knocked through! 4×4 cell.");
+      }, cell.knockThrough));
+    const grid = el("div"); grid.style.cssText = "display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(" + size + ",1fr)";
+    let selected = null;
+    const FURN = { bunk: ["🛏 Bunk", 60], desk: ["🪑 Desk", 45], plant: ["🪴 Plant Pot", 25], poster: ["🖼 Poster", 20],
+      rug: ["🧶 Rug", 35], shelf: ["📚 Shelf", 55], tv: ["📺 TV", 180], weights: ["🏋 Weights", 90] };
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const piece = cell.furniture.find(f => f.x === x && f.y === y);
+      const b = el("button", "actBtn", piece ? FURN[piece.type][0] : "·");
+      b.style.textAlign = "center"; b.style.minHeight = "52px";
+      b.addEventListener("click", () => {
+        if (piece && !selected) { selected = piece; toast("Selected " + FURN[piece.type][0] + " — tap an empty square to move, or Sell below."); renderHub("cell"); return; }
+        if (selected && !piece) { selected.x = x; selected.y = y; selected = null; save(); scheduleServerSync(); renderHub("cell"); }
+      });
+      grid.appendChild(b);
+    }
+    box.appendChild(grid);
+    r = row();
+    for (const [type, [label, price]] of Object.entries(FURN)) {
+      r.appendChild(hubBtn("Buy " + label + " $" + price, "", () => {
+        if (S.cash < price) { toast("Not enough cash."); return; }
+        const occupied = new Set(cell.furniture.map(f => f.x + "," + f.y));
+        let spot = null;
+        for (let y = 0; y < size && !spot; y++) for (let x = 0; x < size; x++) if (!occupied.has(x + "," + y)) { spot = { x, y }; break; }
+        if (!spot) { toast("Cell is full — knock through or sell something."); return; }
+        S.cash -= price;
+        cell.furniture.push({ id: "f" + Date.now(), type, x: spot.x, y: spot.y });
+        S.comfort = Math.floor(cell.furniture.length / 2) + (cell.knockThrough ? 2 : 0);
+        save(true); scheduleServerSync(); refreshHud(); renderHub("cell");
+      }, S.cash < price));
+      if (r.children.length >= 2) r = row();
+    }
+    r = row();
+    r.appendChild(hubBtn("Sell last piece (50% back)", "", () => {
+      const piece = cell.furniture.pop();
+      if (!piece) { toast("Nothing to sell."); return; }
+      S.cash += Math.floor(FURN[piece.type][1] / 2);
+      save(true); scheduleServerSync(); refreshHud(); renderHub("cell");
+    }));
+    r.appendChild(hubBtn("Save layout preset", (cell.presets.length) + "/5 saved", () => {
+      if (cell.presets.length >= 5) cell.presets.shift();
+      cell.presets.push({ name: "Layout " + (cell.presets.length + 1), furniture: JSON.parse(JSON.stringify(cell.furniture)) });
+      save(); scheduleServerSync(); renderHub("cell"); toast("Layout preset saved.");
+    }));
+    cell.presets.forEach((p, i) => {
+      r.appendChild(hubBtn("Apply " + p.name, p.furniture.length + " pieces", () => {
+        cell.furniture = JSON.parse(JSON.stringify(p.furniture));
+        save(); scheduleServerSync(); renderHub("cell");
+      }));
+    });
+  }
+
+  if (tab === "market") {
+    if (needAccount(box)) return;
+    syncNow();
+    const m = serverData.market;
+    if (!m) { note("Loading market…"); return; }
+    note("Player-to-player Open Market. Listings and sales are validated by the server; cash moves between accounts.");
+    box.appendChild(el("h3", "", "For sale"));
+    if (!m.listings.length) note("Nothing listed yet.");
+    for (const l of m.listings) {
+      const r = row();
+      r.appendChild(hubBtn(l.itemName + " — $" + l.price, "Seller " + (l.sellerName || l.sellerId),
+        () => wsSend({ type: "market_buy", listingId: l.id }), l.sellerId === account.prisonerId));
+    }
+    box.appendChild(el("h3", "", "Sell from your inventory"));
+    let r = row();
+    for (const item of ITEMS) {
+      const owned = S.inventory[item.id] || 0;
+      r.appendChild(hubBtn("List " + item.name + " (owned " + owned + ")", "At $" + Math.max(1, item.price), () => {
+        const price = Number(prompt("Price for " + item.name + "?", item.price)) || item.price;
+        wsSend({ type: "market_list", itemId: item.id, price });
+      }, owned < 1));
+      if (r.children.length >= 2) r = row();
+    }
+    box.appendChild(el("h3", "", "My Posts"));
+    if (!m.myPosts.length) note("No active listings.");
+    for (const l of m.myPosts) {
+      const rr = row();
+      rr.appendChild(hubBtn(l.itemName + " — $" + l.price, "Tap to cancel & get item back",
+        () => wsSend({ type: "market_cancel", listingId: l.id })));
+    }
+    box.appendChild(el("h3", "", "My Sales"));
+    if (!m.mySales.length) note("No sales yet.");
+    for (const l of m.mySales) item("<b>" + esc(l.itemName) + "</b> sold for $" + l.price);
+  }
+
+  if (tab === "bounties") {
+    if (needAccount(box)) return;
+    note("Place a bounty on an inmate; whoever claims it (after beating them in the yard, honour system) takes the cash. Server holds the money.");
+    box.appendChild(hubInput("bountyTarget", "Target Prisoner ID or name", "text"));
+    box.appendChild(hubInput("bountyAmount", "Amount $", "number"));
+    let r = row();
+    r.appendChild(hubBtn("Place bounty", "", () => { syncNow(); setTimeout(() =>
+      wsSend({ type: "bounty_place", target: val("bountyTarget"), amount: Number(val("bountyAmount")) }), 250); }));
+    box.appendChild(el("h3", "", "Active bounties"));
+    if (!serverData.bounties.length) note("No active bounties.");
+    for (const b of serverData.bounties) {
+      const rr = row();
+      rr.appendChild(hubBtn("$" + b.amount + " on " + (b.targetName || b.targetId), "Tap to claim",
+        () => wsSend({ type: "bounty_claim", bountyId: b.id }), b.targetId === account.prisonerId));
+    }
+    box.appendChild(el("h3", "", "Send cash / gift"));
+    box.appendChild(hubInput("giftTarget", "Recipient Prisoner ID or name", "text"));
+    box.appendChild(hubInput("giftAmount", "Amount $", "number"));
+    r = row();
+    r.appendChild(hubBtn("Send cash", "Server-validated transfer", () => { syncNow(); setTimeout(() =>
+      wsSend({ type: "transfer", target: val("giftTarget"), amount: Number(val("giftAmount")) }), 250); }));
+  }
+
+  if (tab === "gangs") {
+    if (needAccount(box)) return;
+    note("Your gang: " + (S.gang || "none") + ". Claim a territory for your gang.");
+    box.appendChild(hubInput("gangName", "New gang name", "text"));
+    let r = row();
+    r.appendChild(hubBtn("Found gang", "", () => wsSend({ type: "gang_create", name: val("gangName") })));
+    r.appendChild(hubBtn("Claim The Yard", "For your gang", () => wsSend({ type: "gang_claim", territory: "The Yard" })));
+    for (const g of serverData.gangs) {
+      const rr = row();
+      rr.appendChild(hubBtn(g.name + " (" + g.members.length + " members)",
+        (g.territory ? "Claims " + g.territory + " · " : "") + "Tap to join",
+        () => wsSend({ type: "gang_join", name: g.name })));
+    }
+  }
+
+  if (tab === "mail") {
+    if (needAccount(box)) return;
+    box.appendChild(hubInput("mailTarget", "Recipient Prisoner ID or name", "text"));
+    box.appendChild(hubInput("mailSubject", "Subject", "text"));
+    box.appendChild(hubInput("mailBody", "Message", "text"));
+    let r = row();
+    r.appendChild(hubBtn("Send mail", "", () => wsSend({ type: "mail_send", target: val("mailTarget"), subject: val("mailSubject"), body: val("mailBody") })));
+    r.appendChild(hubBtn("Contact the Owner", "Routes to the owner's inbox", () =>
+      wsSend({ type: "mail_send", toOwner: true, subject: val("mailSubject") || "Player contact", body: val("mailBody") })));
+    box.appendChild(el("h3", "", "Inbox"));
+    if (!serverData.mail.length) note("No mail.");
+    for (const m of serverData.mail) {
+      const d = item((m.read ? "" : "● ") + "<b>" + esc(m.fromName) + "</b> — " + esc(m.subject) + "<br>" + esc(m.body));
+      d.addEventListener("click", () => wsSend({ type: "mail_read", mailId: m.id }));
+    }
+  }
+
+  if (tab === "notice") {
+    if (needAccount(box)) return;
+    box.appendChild(hubInput("noticeText", "Pin a note for the block…", "text"));
+    let r = row();
+    r.appendChild(hubBtn("Pin note", "Server noticeboard", () => wsSend({ type: "notice_post", text: val("noticeText") })));
+    for (const n of serverData.notices) item("<b>" + esc(n.who) + "</b>: " + esc(n.text));
+    if (!serverData.notices.length) note("No notes yet.");
+  }
+
+  if (tab === "roster") {
+    if (needAccount(box)) return;
+    note("Inmate roster & leaderboard (by level, then wealth).");
+    for (const p of serverData.roster) {
+      item((p.online ? "🟢 " : "⚪ ") + "<b>" + esc(p.name) + "</b> " + esc(p.prisonerId) +
+        " · Lv " + p.level + " · $" + Math.round(p.cash + p.bank) +
+        (p.gang ? " · " + esc(p.gang) : "") + (p.respected ? " ★" : "") + (p.isOwner ? " 👑" : ""));
+    }
+    if (!serverData.roster.length) note("No accounts yet.");
+  }
+
+  if (tab === "events") {
+    const meta = serverData.meta || {};
+    if (meta.banner) item("📣 <b>" + esc(meta.banner) + "</b>");
+    box.appendChild(el("h3", "", "Latest News"));
+    note(meta.news || "No news posted.");
+    box.appendChild(el("h3", "", "Events"));
+    for (const ev of (meta.events || [])) item("🎉 " + esc(ev.text));
+    if (!(meta.events || []).length) note("No events running.");
+    if (unreadMail) note("You have " + unreadMail + " unread mail — see the Mail tab.");
+  }
+
+  if (tab === "wiki") {
+    box.appendChild(hubInput("wikiSearch", "Search the wiki…", "text"));
+    const entries = [
+      ["Banking", "3% interest per real calendar day, 6% while Respected. Applied server-side once per elapsed day. No way to advance days in-game."],
+      ["Accounts", "Register for a Prisoner ID + codeword. First account = Owner. Same character on Android, Web, Windows."],
+      ["Jobs", "Laundry, kitchen, workshop in the Jobs Wing. Steady cash + XP, cools Heat."],
+      ["Crimes", "Pickpocket, contraband, stash digs and more. Higher pay, higher Guard Heat, shakedown risk."],
+      ["Guard Heat", "At 45+ heat, patrolling guards shake you down and confiscate cash. Bank it, bribe Officer Dale ($30, Yard), or lay low."],
+      ["Warden & Favours", "Errands in the Cell Block earn favours. 5 favours = Respected (6% bank interest)."],
+      ["Market", "Buy/sell goods at stalls, or list items player-to-player in the Market tab. Server validates every sale."],
+      ["Bounties & Hits", "Place cash bounties on inmates; claim them in the Bounties tab."],
+      ["Gangs", "Found or join a gang, claim territory."],
+      ["The Surgeon", "12-category look customiser with presets. Others see your look in the world."],
+      ["Your Cell", "Furniture, comfort, layout presets, $450 knock-through to 4×4."],
+      ["Rules", "No exploiting, no harassment, no real-money trading. The Owner can ban, mute and confiscate. Muted inmates can't shout or post notes."]
+    ];
+    const listBox = el("div"); box.appendChild(listBox);
+    const drawWiki = () => {
+      const q = val("wikiSearch").toLowerCase();
+      listBox.innerHTML = "";
+      for (const [title, body] of entries) {
+        if (q && !(title + body).toLowerCase().includes(q)) continue;
+        const d = el("div", "noticeItem"); d.innerHTML = "<b>" + esc(title) + "</b><br>" + esc(body);
+        listBox.appendChild(d);
+      }
+    };
+    $("wikiSearch").addEventListener("input", drawWiki);
+    drawWiki();
+  }
+
+  if (tab === "owner") {
+    if (!(account && account.isOwner)) { note("Owner only."); return; }
+    note("Owner Panel — every action is audit-logged on the server.");
+    let r = row();
+    r.appendChild(hubBtn("Refresh accounts", "", () => wsSend({ type: "owner", action: "get_accounts" })));
+    r.appendChild(hubBtn("Audit log", "", () => wsSend({ type: "owner", action: "get_audit" })));
+    for (const a of serverData.ownerAccounts) {
+      item("<b>" + esc(a.name) + "</b> " + esc(a.prisonerId) + " · Lv " + a.level +
+        " · $" + Math.round(a.cash) + " · bank $" + Math.round(a.bank) +
+        (a.banned ? " · BANNED" : "") + (a.muted ? " · MUTED" : "") + (a.isOwner ? " 👑" : ""));
+    }
+    box.appendChild(hubInput("ownerTarget", "Target Prisoner ID or name", "text"));
+    box.appendChild(hubInput("ownerAmount", "Amount / level / new codeword", "text"));
+    const own = (action, extra) => () => wsSend(Object.assign(
+      { type: "owner", action, target: val("ownerTarget") }, extra ? extra() : {}));
+    const actions = [
+      ["Ban", own("ban")], ["Unban", own("unban")], ["Mute", own("mute")], ["Unmute", own("unmute")],
+      ["Gift $ amount", own("gift", () => ({ amount: Number(val("ownerAmount")) }))],
+      ["Confiscate $ amount", own("confiscate", () => ({ amount: Number(val("ownerAmount")) }))],
+      ["Set level", own("set_stats", () => ({ level: Number(val("ownerAmount")) }))],
+      ["Set cash", own("set_stats", () => ({ cash: Number(val("ownerAmount")) }))],
+      ["Grant coffee", own("grant_item", () => ({ itemId: "coffee" }))],
+      ["Reset codeword", own("reset_codeword", () => ({ codeword: val("ownerAmount") }))],
+      ["Delete account", () => { if (confirm("Delete this account permanently?")) own("delete")(); }]
+    ];
+    r = row();
+    for (const [label, fn] of actions) {
+      r.appendChild(hubBtn(label, "", fn));
+      if (r.children.length >= 2) r = row();
+    }
+    box.appendChild(el("h3", "", "Broadcasts"));
+    box.appendChild(hubInput("ownerText", "Banner / news / event / mail text", "text"));
+    r = row();
+    r.appendChild(hubBtn("Set banner", "", () => wsSend({ type: "owner", action: "set_banner", text: val("ownerText") })));
+    r.appendChild(hubBtn("Set Latest News", "", () => wsSend({ type: "owner", action: "set_news", text: val("ownerText") })));
+    r = row();
+    r.appendChild(hubBtn("Trigger event", "", () => wsSend({ type: "owner", action: "trigger_event", text: val("ownerText") })));
+    r.appendChild(hubBtn("Mail all inmates", "", () => wsSend({ type: "owner", action: "mail_all", subject: "Announcement", body: val("ownerText") })));
+    box.appendChild(el("h3", "", "Audit log"));
+    for (const a of serverData.audit.slice(0, 30)) {
+      item(esc(a.createdAt) + " · <b>" + esc(a.actor) + "</b> " + esc(a.action) + " " + esc(a.detail));
+    }
+  }
+}
+function drawSurgeonPreview(cv, rot) {
+  const c = cv.getContext("2d");
+  const A = S.appearance;
+  c.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, ground = 248;
+  const squash = Math.max(0.35, Math.abs(Math.cos(rot)));
+  const w = 54 * A.build * squash, h = 150 * A.height;
+  c.fillStyle = "rgba(0,0,0,.4)";
+  c.beginPath(); c.ellipse(cx, ground, 52, 12, 0, 0, Math.PI * 2); c.fill();
+  // legs / trousers
+  c.fillStyle = { jeans: "#39445a", shorts: "#5c6e58", tracksuit: "#2c4a7c", orange: "#e8871e" }[A.trousers];
+  c.fillRect(cx - w * 0.42, ground - h * 0.42, w * 0.36, h * 0.42);
+  c.fillRect(cx + w * 0.06, ground - h * 0.42, w * 0.36, h * 0.42);
+  // shoes
+  c.fillStyle = A.shoes === "boots" ? "#3a2c1c" : A.shoes === "sandals" ? "#8a6a3b" : "#e8e8e8";
+  c.fillRect(cx - w * 0.46, ground - 10, w * 0.44, 10);
+  c.fillRect(cx + w * 0.02, ground - 10, w * 0.44, 10);
+  // torso / top
+  c.fillStyle = A.top === "jumpsuit" ? "#e8871e" : A.topColor;
+  const torsoY = ground - h * 0.42 - h * 0.34;
+  c.beginPath();
+  if (c.roundRect) c.roundRect(cx - w / 2, torsoY, w, h * 0.36, 12); else c.rect(cx - w / 2, torsoY, w, h * 0.36);
+  c.fill();
+  if (A.top === "vest") { c.fillStyle = A.skin; c.fillRect(cx - w * 0.18, torsoY + 4, w * 0.36, h * 0.2); }
+  if (A.tattoo === "arm" || A.tattoo === "neck") {
+    c.strokeStyle = "#2c4a7c"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(cx - w / 2 - 8, torsoY + 16); c.lineTo(cx - w / 2 - 4, torsoY + 44); c.stroke();
+  }
+  // arms
+  c.strokeStyle = A.skin; c.lineWidth = 13; c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(cx - w / 2, torsoY + 10); c.lineTo(cx - w / 2 - 14, torsoY + h * 0.3);
+  c.moveTo(cx + w / 2, torsoY + 10); c.lineTo(cx + w / 2 + 14, torsoY + h * 0.3);
+  c.stroke();
+  if (A.accessory === "chain") {
+    c.strokeStyle = "#f2d13d"; c.lineWidth = 4;
+    c.beginPath(); c.arc(cx, torsoY + 6, 16, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  }
+  // head
+  const headR = 27, headY = torsoY - headR - 4;
+  c.fillStyle = A.skin;
+  c.beginPath(); c.arc(cx, headY, headR, 0, Math.PI * 2); c.fill();
+  // hair
+  c.fillStyle = A.hairColor;
+  if (A.hairStyle === "mohawk") c.fillRect(cx - 6, headY - headR - 22, 12, 30);
+  else if (A.hairStyle === "long") { c.fillRect(cx - headR - 4, headY - headR, 12, 74); c.fillRect(cx + headR - 8, headY - headR, 12, 74);
+    c.beginPath(); c.arc(cx, headY - 4, headR, Math.PI, Math.PI * 2); c.fill(); }
+  else if (A.hairStyle === "spiky") { for (let i = -2; i <= 2; i++) { c.beginPath();
+    c.moveTo(cx + i * 11 - 6, headY - headR + 8); c.lineTo(cx + i * 11, headY - headR - 18);
+    c.lineTo(cx + i * 11 + 6, headY - headR + 8); c.fill(); } }
+  else if (A.hairStyle === "cap") { c.fillStyle = A.topColor;
+    c.beginPath(); c.arc(cx, headY - 4, headR, Math.PI, Math.PI * 2); c.fill();
+    c.fillRect(cx - headR - 8, headY - 8, (headR + 8) * 2, 6); }
+  else if (A.hairStyle === "short") { c.beginPath(); c.arc(cx, headY - 5, headR, Math.PI * 1.02, Math.PI * 1.98); c.fill(); }
+  // face
+  c.fillStyle = "#222";
+  if (A.eyes === "shades" || A.accessory === "glasses") {
+    c.fillStyle = A.eyes === "shades" ? "#111" : "rgba(180,220,255,.55)";
+    c.fillRect(cx - 20, headY - 6, 17, 10); c.fillRect(cx + 3, headY - 6, 17, 10);
+  } else {
+    c.beginPath(); c.arc(cx - 10, headY - 2, 3, 0, Math.PI * 2); c.arc(cx + 10, headY - 2, 3, 0, Math.PI * 2); c.fill();
+    if (A.eyes === "patch") { c.fillStyle = "#111"; c.beginPath(); c.arc(cx + 10, headY - 2, 8, 0, Math.PI * 2); c.fill(); }
+    if (A.eyes === "scar") { c.strokeStyle = "#a55"; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(cx - 14, headY - 10); c.lineTo(cx - 6, headY + 6); c.stroke(); }
+  }
+  if (A.tattoo === "face") { c.strokeStyle = "#2c4a7c"; c.lineWidth = 2.5;
+    c.beginPath(); c.moveTo(cx + 14, headY + 4); c.lineTo(cx + 20, headY + 14); c.stroke(); }
+  c.strokeStyle = "#7a4a3a"; c.lineWidth = 3;
+  c.beginPath(); c.arc(cx, headY + 10, 8, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  if (A.facialHair !== "none") {
+    c.fillStyle = A.hairColor;
+    if (A.facialHair === "beard") { c.beginPath(); c.arc(cx, headY + 14, 17, 0, Math.PI); c.fill(); }
+    if (A.facialHair === "moustache") c.fillRect(cx - 12, headY + 7, 24, 6);
+    if (A.facialHair === "goatee") c.fillRect(cx - 6, headY + 12, 12, 16);
+  }
+  c.fillStyle = "#a9bad2"; c.font = "700 13px system-ui"; c.textAlign = "center";
+  c.fillText((S.name || "Inmate") + " · drag to rotate", cx, 24);
+}
+
 // --- boot ----------------------------------------------------------------------
 const SWATCHES = ["#e8871e", "#3e9be9", "#35d07f", "#e0483e", "#9b59d0", "#f2d13d"];
 function boot() {
@@ -1096,6 +1711,10 @@ function boot() {
     connect();
     feed("Welcome back, " + S.name + ".", "sys");
   }
+  $("hubAccountBtn").addEventListener("click", () => openHub("account"));
+  $("hubSurgeonBtn").addEventListener("click", () => openHub("surgeon"));
+  $("hubMarketBtn").addEventListener("click", () => openHub("market"));
+  $("hubCellBtn").addEventListener("click", () => openHub("cell"));
   refreshHud();
   requestAnimationFrame(update);
   // Re-check interest if the app stays open across midnight.
