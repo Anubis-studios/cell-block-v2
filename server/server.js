@@ -25,19 +25,20 @@ function playerCount() {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
-  if (req.method === "GET" && url.pathname === "/") {
+  if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Game server online");
+    res.end(req.method === "HEAD" ? undefined : "Game server online");
     return;
   }
-  if (req.method === "GET" && url.pathname === "/health") {
+  if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({
+    const body = JSON.stringify({
       ok: true,
       players: playerCount(),
       rooms: rooms.size,
       uptime: Math.floor((Date.now() - startedAt) / 1000)
-    }));
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
     return;
   }
   res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
