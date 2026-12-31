@@ -1,0 +1,11 @@
+node_modules/
+*.log
+.DS_Store
+# Android build outputs (the android/ project itself is committed if present;
+# CI generates it with `npx cap add android` when it is missing)
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
