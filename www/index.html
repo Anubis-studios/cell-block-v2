@@ -14,154 +14,276 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { width:100%; height:100%; overflow:hidden; background:#0b0e13; color:#e8edf5;
+  :root { --amber:#f59e0b; --amber2:#fbbf24; --ink:#0a0d12; --card:rgba(13,17,24,.92);
+    --line:#2a3342; --txt:#eef2f9; --mut:#9aa7ba; --red:#b91c1c; }
+  html, body { width:100%; height:100%; overflow:hidden; background:var(--ink); color:var(--txt);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action:none;
     user-select:none; -webkit-user-select:none; }
   #game { position:fixed; inset:0; display:block; }
-  .hud { position:fixed; left:0; right:0; top:0; padding:calc(6px + env(safe-area-inset-top)) 8px 6px;
-    display:flex; flex-wrap:wrap; gap:6px; align-items:center; pointer-events:none; z-index:5; }
-  .chip { background:rgba(16,21,32,.88); border:1px solid #2b3648; border-radius:10px;
-    padding:4px 9px; font-size:13px; font-weight:600; white-space:nowrap; }
-  .chip small { color:#93a3ba; font-weight:500; }
-  #statusChip .dot { display:inline-block; width:9px; height:9px; border-radius:50%;
-    background:#8a94a6; margin-right:6px; vertical-align:1px; }
+  svg.ic { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8;
+    stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  /* ---------- HUD: left column like the Space recording ---------- */
+  .hud { position:fixed; left:calc(10px + env(safe-area-inset-left));
+    top:calc(8px + env(safe-area-inset-top)); z-index:5; pointer-events:none;
+    display:flex; flex-direction:column; gap:6px; max-width:min(62vw,340px); }
+  .hudChips { display:flex; gap:6px; align-items:center; }
+  .chip { background:var(--card); border:1px solid var(--line); border-radius:999px;
+    padding:5px 11px; font-size:13px; font-weight:700; white-space:nowrap;
+    display:inline-flex; align-items:center; gap:5px; }
+  .chip small { color:var(--mut); font-weight:600; }
+  .chip .ic { width:15px; height:15px; color:var(--amber2); }
+  #statusChip .dot { width:9px; height:9px; border-radius:50%; background:#8a94a6; }
   #statusChip.online .dot { background:#35d07f; }
-  #statusChip.connecting .dot, #statusChip.reconnecting .dot { background:#f2b234; }
-  .barWrap { width:74px; height:8px; background:#232c3d; border-radius:5px; overflow:hidden;
-    display:inline-block; vertical-align:middle; margin-left:5px; }
-  .bar { height:100%; border-radius:5px; transition:width .25s; }
-  #xpBar { background:#e8871e; } #hpBar { background:#35d07f; } #enBar { background:#3e9be9; }
-  #heatChip.hot { border-color:#e0483e; color:#ffb3ad; }
-  #zoneLabel { position:fixed; top:calc(52px + env(safe-area-inset-top)); left:50%;
-    transform:translateX(-50%); z-index:5; pointer-events:none; text-align:center;
-    font-size:15px; font-weight:800; letter-spacing:.12em; text-transform:uppercase;
-    color:#f5f7fb; text-shadow:0 2px 8px rgba(0,0,0,.85); }
-  #feed { position:fixed; left:8px; bottom:calc(128px + env(safe-area-inset-bottom)); z-index:5;
-    max-width:min(72vw, 360px); pointer-events:none; display:flex; flex-direction:column; gap:4px; }
-  .feedMsg { background:rgba(13,17,26,.82); border:1px solid #273247; border-radius:9px;
-    padding:5px 9px; font-size:13px; line-height:1.35; word-break:break-word; }
-  .feedMsg b { color:#f0a24a; }
-  .feedMsg.sys { color:#a9bad2; font-style:italic; }
-  #joyBase { position:fixed; left:18px; bottom:calc(20px + env(safe-area-inset-bottom));
-    width:118px; height:118px; border-radius:50%; z-index:6;
-    background:rgba(22,29,43,.55); border:2px solid rgba(120,140,170,.55); }
-  #joyKnob { position:absolute; left:50%; top:50%; width:52px; height:52px; border-radius:50%;
-    transform:translate(-50%,-50%); background:rgba(232,135,30,.9);
-    border:2px solid rgba(255,255,255,.65); box-shadow:0 4px 14px rgba(0,0,0,.5); }
-  .roundBtn { position:fixed; z-index:6; border-radius:50%; border:2px solid rgba(255,255,255,.35);
-    color:#fff; font-weight:800; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.5); }
-  #actionBtn { right:18px; bottom:calc(26px + env(safe-area-inset-bottom)); width:86px; height:86px;
-    background:#e8871e; font-size:15px; display:none; }
-  #shoutBtn { right:114px; bottom:calc(20px + env(safe-area-inset-bottom)); width:54px; height:54px;
-    background:#273247; font-size:22px; }
-  #menuBtn { right:10px; top:calc(46px + env(safe-area-inset-top)); width:46px; height:46px;
-    background:#273247; font-size:20px; }
-  .panel { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom));
-    transform:translateX(-50%); width:min(94vw, 460px); max-height:62vh; overflow-y:auto; z-index:8;
-    background:rgba(15,20,30,.97); border:1px solid #34425c; border-radius:16px; padding:14px;
-    display:none; box-shadow:0 14px 44px rgba(0,0,0,.65); }
-  .panel h2 { font-size:17px; margin-bottom:4px; }
-  .panel p { font-size:13.5px; color:#a9bad2; line-height:1.45; margin-bottom:10px; }
-  .panel .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
-  .actBtn { flex:1 1 46%; background:#1e2939; color:#eef2f9; border:1px solid #3a4a66;
-    border-radius:11px; padding:11px 10px; font-size:14px; font-weight:700; cursor:pointer;
-    text-align:left; line-height:1.3; }
-  .actBtn small { display:block; color:#93a3ba; font-weight:500; font-size:12px; margin-top:2px; }
-  .actBtn:active { background:#2a3a54; }
-  .actBtn:disabled { opacity:.45; }
-  .closeBtn { width:100%; background:#e8871e; color:#fff; border:none; border-radius:11px;
-    padding:12px; font-size:15px; font-weight:800; cursor:pointer; margin-top:4px; }
-  .panel input[type="text"], .panel textarea { width:100%; background:#0d1220; color:#eef2f9;
-    border:1px solid #3a4a66; border-radius:10px; padding:11px; font-size:15px; margin-bottom:8px;
-    user-select:text; -webkit-user-select:text; }
-  .noticeItem { background:#16202f; border:1px solid #2b3a52; border-radius:9px;
-    padding:7px 10px; font-size:13.5px; margin-bottom:6px; word-break:break-word; }
-  .noticeItem b { color:#f0a24a; }
-  #toast { position:fixed; left:50%; top:22%; transform:translate(-50%,-50%) scale(.95); z-index:9;
-    background:rgba(18,24,37,.96); border:1px solid #e8871e; border-radius:14px; padding:13px 18px;
-    font-size:15px; font-weight:700; text-align:center; max-width:88vw; opacity:0;
-    pointer-events:none; transition:opacity .2s, transform .2s; }
+  #statusChip.connecting .dot, #statusChip.reconnecting .dot { background:var(--amber2); }
+  #playerCard { pointer-events:auto; cursor:pointer; text-align:left; color:var(--txt);
+    background:linear-gradient(160deg, rgba(20,26,38,.95), rgba(10,13,18,.92));
+    border:1px solid var(--line); border-left:4px solid var(--amber); border-radius:14px;
+    padding:9px 12px; box-shadow:0 10px 28px rgba(0,0,0,.55); width:fit-content; max-width:100%; }
+  #nameChip { font-size:16px; font-weight:900; letter-spacing:.01em; display:block; }
+  #nameChip .ownerTag { color:var(--amber2); font-size:11px; letter-spacing:.14em; }
+  #cardSub { color:var(--mut); font-size:12px; font-weight:600; margin-top:1px;
+    text-transform:uppercase; letter-spacing:.06em; }
+  .cardBars { display:flex; align-items:center; gap:7px; margin-top:7px; font-size:12px; font-weight:800; }
+  .barWrap { width:92px; height:9px; background:#232c3d; border-radius:5px; overflow:hidden; display:inline-block; }
+  .bar { height:100%; border-radius:5px; transition:width .25s; display:block; }
+  #xpBar { background:var(--amber); } #hpBar { background:#e0483e; } #enBar { background:#3e9be9; }
+  #heatChip { color:#fca5a5; } #heatChip .ic { color:#f97316; }
+  .hudIcons { display:flex; gap:8px; pointer-events:auto; }
+  .iconBtn { position:relative; width:48px; height:48px; border-radius:14px; cursor:pointer;
+    background:var(--card); border:1px solid var(--line); color:var(--txt);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 8px 22px rgba(0,0,0,.5); }
+  .iconBtn.amber { background:linear-gradient(160deg,#f59e0b,#d97706); border-color:#b45309; color:#1a1206; }
+  .iconBtn .badge { position:absolute; top:-6px; right:-6px; min-width:20px; height:20px;
+    padding:0 5px; border-radius:999px; background:var(--red); color:#fff;
+    font-size:11px; font-weight:900; display:none; align-items:center; justify-content:center; }
+  /* ---------- right side: chat, action pill, zone, hint, joystick ---------- */
+  #rightHud { position:fixed; right:calc(12px + env(safe-area-inset-right));
+    top:calc(10px + env(safe-area-inset-top)); z-index:6; display:flex;
+    flex-direction:column; align-items:flex-end; gap:8px; }
+  #shoutBtn { width:52px; height:52px; border-radius:50%; }
+  #actionBtn { background:linear-gradient(160deg,#f59e0b,#d97706); color:#1a1206; border:none;
+    border-radius:999px; padding:15px 26px; font-size:16px; font-weight:900;
+    letter-spacing:.05em; cursor:pointer; box-shadow:0 12px 30px rgba(0,0,0,.55);
+    max-width:min(70vw,340px); }
+  #actionBtn:active { transform:scale(.97); }
+  #zoneLabel { background:var(--card); border:1px solid var(--line); border-radius:999px;
+    padding:6px 14px; font-size:13px; font-weight:800; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--amber2); pointer-events:none; }
+  #zoneLabel:empty { display:none; }
+  #hint { color:rgba(238,242,249,.85); font-size:12px; font-weight:600; text-align:right;
+    text-shadow:0 2px 6px rgba(0,0,0,.9); pointer-events:none; }
+  #joyBase { position:fixed; right:calc(22px + env(safe-area-inset-right));
+    bottom:calc(20px + env(safe-area-inset-bottom)); width:138px; height:138px;
+    border-radius:50%; z-index:6; background:rgba(13,17,24,.45);
+    border:2px solid rgba(245,158,11,.5); box-shadow:inset 0 0 30px rgba(0,0,0,.45); }
+  #joyKnob { position:absolute; left:50%; top:50%; width:60px; height:60px; border-radius:50%;
+    transform:translate(-50%,-50%); background:radial-gradient(circle at 35% 30%,#fbbf24,#d97706);
+    border:2px solid rgba(255,255,255,.6); box-shadow:0 6px 18px rgba(0,0,0,.55); }
+  #zoomBtns { position:fixed; right:calc(172px + env(safe-area-inset-right));
+    bottom:calc(34px + env(safe-area-inset-bottom)); z-index:6;
+    display:flex; flex-direction:column; gap:8px; }
+  #zoomBtns button { width:42px; height:42px; border-radius:50%;
+    border:1px solid var(--line); background:var(--card); color:#fff;
+    font-size:21px; font-weight:800; cursor:pointer; }
+  #feed { position:fixed; left:calc(10px + env(safe-area-inset-left));
+    bottom:calc(16px + env(safe-area-inset-bottom)); z-index:5;
+    max-width:min(46vw,360px); pointer-events:none; display:flex; flex-direction:column; gap:4px; }
+  .feedMsg { background:rgba(10,13,18,.85); border:1px solid var(--line); border-radius:10px;
+    padding:6px 10px; font-size:13px; line-height:1.35; word-break:break-word; }
+  .feedMsg b { color:var(--amber2); } .feedMsg.sys { color:var(--mut); font-style:italic; }
+  /* ---------- panels: big dark cards with left title rail ---------- */
+  .panel { position:fixed; inset:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
+      calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+    z-index:8; display:none; background:rgba(11,14,20,.97); border:1px solid var(--line);
+    border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,.7); overflow:hidden; }
+  .panelFlex { display:flex; height:100%; }
+  .titleRail { flex:none; width:64px; background:linear-gradient(180deg,#171e2b,#0d1119);
+    border-right:1px solid var(--line); display:flex; flex-direction:column;
+    align-items:center; padding:12px 4px; gap:12px; }
+  .titleRail .railTitle { writing-mode:vertical-rl; transform:rotate(180deg);
+    font-size:15px; font-weight:900; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--amber2); white-space:nowrap; overflow:hidden; }
+  .railClose { width:42px; height:42px; border-radius:12px; border:1px solid var(--line);
+    background:#1a2231; color:var(--txt); font-size:19px; font-weight:800; cursor:pointer; flex:none; }
+  .panelBody { flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px;
+    -webkit-overflow-scrolling:touch; touch-action:pan-y; }
+  .panel h2 { font-size:20px; margin-bottom:6px; letter-spacing:.02em; }
+  .panel h3 { font-size:13px; margin:16px 0 8px; color:var(--amber2);
+    text-transform:uppercase; letter-spacing:.14em; }
+  .panel p { font-size:14px; color:var(--mut); line-height:1.5; margin-bottom:10px; }
+  .panel .row { display:flex; gap:9px; flex-wrap:wrap; margin-bottom:9px; }
+  .cardRow { display:flex; gap:10px; overflow-x:auto; padding-bottom:8px; touch-action:pan-x pan-y; }
+  .miniCard { flex:0 0 190px; background:#141b28; border:1px solid var(--line);
+    border-radius:14px; padding:13px; }
+  .miniCard b { display:block; font-size:15px; margin-bottom:4px; }
+  .miniCard span { color:var(--mut); font-size:12.5px; line-height:1.4; display:block; }
+  .actBtn { flex:1 1 200px; background:#18202f; color:var(--txt); border:1px solid #33415a;
+    border-radius:13px; padding:13px 14px; font-size:15px; font-weight:750; cursor:pointer;
+    text-align:left; line-height:1.3; min-height:52px; }
+  .actBtn small { display:block; color:var(--mut); font-weight:550; font-size:12.5px; margin-top:3px; }
+  .actBtn:active { background:#22304a; } .actBtn:disabled { opacity:.45; }
+  .actBtn.amber { background:linear-gradient(160deg,#f59e0b,#d97706); border-color:#b45309; color:#1a1206; }
+  .actBtn.amber small { color:rgba(26,18,6,.75); }
+  .actBtn.danger { background:#3a1414; border-color:#7f1d1d; color:#fecaca; }
+  .closeBtn { width:100%; background:linear-gradient(160deg,#f59e0b,#d97706); color:#1a1206;
+    border:none; border-radius:13px; padding:14px; font-size:16px; font-weight:900;
+    cursor:pointer; margin-top:8px; }
+  .panel input[type="text"], .panel input[type="password"], .panel input[type="number"],
+  .panel textarea, .panel select { width:100%; background:#0b0f16; color:var(--txt);
+    border:1px solid #33415a; border-radius:11px; padding:12px; font-size:15px;
+    margin-bottom:9px; user-select:text; -webkit-user-select:text; }
+  .noticeItem { background:#141b28; border:1px solid var(--line); border-radius:11px;
+    padding:9px 12px; font-size:14px; margin-bottom:7px; word-break:break-word; }
+  .noticeItem b { color:var(--amber2); }
+  .hubTab { background:#18202f; color:var(--txt); border:1px solid #33415a; border-radius:999px;
+    padding:9px 14px; font-size:13.5px; font-weight:750; cursor:pointer; min-height:40px; }
+  .hubTab.sel { background:var(--amber); border-color:var(--amber); color:#1a1206; }
+  .statGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:10px; margin:10px 0; }
+  .statTile { background:#141b28; border:1px solid var(--line); border-radius:14px; padding:12px; }
+  .statTile small { color:var(--mut); font-size:11px; font-weight:800; letter-spacing:.14em; }
+  .statTile b { display:block; font-size:22px; margin-top:3px; color:var(--amber2); }
+  #toast { position:fixed; left:50%; top:20%; transform:translate(-50%,-50%) scale(.95); z-index:30;
+    background:rgba(13,17,24,.97); border:1px solid var(--amber); border-radius:14px;
+    padding:13px 18px; font-size:15px; font-weight:750; text-align:center; max-width:88vw;
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; }
   #toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  /* ---------- Block Menu ---------- */
+  #blockMenu { position:fixed; inset:0; z-index:12; display:none;
+    background:rgba(7,9,13,.96); padding:calc(12px + env(safe-area-inset-top))
+      calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom))
+      calc(12px + env(safe-area-inset-left)); }
+  #blockMenu.open { display:flex; gap:14px; }
+  .menuRail { flex:0 0 210px; display:flex; flex-direction:column; gap:10px; }
+  .menuRail h2 { font-size:21px; letter-spacing:.06em; display:flex; align-items:center; gap:9px; }
+  .menuRail h2 .ic { color:var(--amber2); width:26px; height:26px; }
+  .menuRail p { color:var(--mut); font-size:13px; line-height:1.55; }
+  .tileGrid { flex:1; display:grid; overflow-y:auto; touch-action:pan-y; padding-right:2px;
+    grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); gap:10px; align-content:start; }
+  .tile { background:linear-gradient(165deg,#171f2e,#10151f); border:1px solid var(--line);
+    border-radius:16px; color:var(--txt); cursor:pointer; min-height:104px; padding:14px 10px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px;
+    font-size:14.5px; font-weight:800; text-align:center; position:relative; }
+  .tile .ic { width:34px; height:34px; color:var(--amber2); }
+  .tile:active { border-color:var(--amber); background:#1d2739; }
+  .tile .badge { position:absolute; top:8px; right:8px; min-width:22px; height:22px; padding:0 6px;
+    border-radius:999px; background:var(--red); color:#fff; font-size:12px; font-weight:900;
+    display:flex; align-items:center; justify-content:center; }
+  #menuLogout { flex:0 0 86px; background:linear-gradient(180deg,#b91c1c,#7f1d1d); color:#fff;
+    border:none; border-radius:16px; font-size:15px; font-weight:900; cursor:pointer;
+    writing-mode:vertical-rl; letter-spacing:.08em; }
+  #menuClose { position:absolute; top:calc(10px + env(safe-area-inset-top));
+    right:calc(12px + env(safe-area-inset-right)); z-index:2; }
+  /* ---------- landing / main menu ---------- */
   #startOverlay { position:fixed; inset:0; z-index:20; display:none; align-items:center;
-    justify-content:center; background:radial-gradient(ellipse at 50% 35%, #1b2638 0%, #0b0e13 70%);
-    padding:18px; }
-  .startCard { width:min(94vw, 420px); background:rgba(16,21,32,.96); border:1px solid #34425c;
-    border-radius:20px; padding:26px 22px; text-align:center; box-shadow:0 18px 54px rgba(0,0,0,.7); }
-  .startCard h1 { font-size:34px; letter-spacing:.04em; }
-  .startCard h1 span { color:#e8871e; }
-  .startCard p { color:#a9bad2; font-size:14px; line-height:1.5; margin:10px 0 16px; }
-  .startCard input[type="text"] { width:100%; background:#0d1220; color:#fff; text-align:center;
-    border:1px solid #3a4a66; border-radius:11px; padding:13px; font-size:17px; font-weight:700;
+    justify-content:center; background:radial-gradient(ellipse at 50% 30%, #1c2739 0%, #0a0d12 72%);
+    padding:16px; overflow-y:auto; }
+  .startCard { width:min(94vw,440px); background:rgba(13,17,24,.97); border:1px solid var(--line);
+    border-top:4px solid var(--amber); border-radius:20px; padding:24px 22px; text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,.75); margin:auto; }
+  .startCard h1 { font-size:34px; letter-spacing:.04em; } .startCard h1 span { color:var(--amber); }
+  .startCard .tagline { color:var(--amber2); font-weight:850; letter-spacing:.16em;
+    text-transform:uppercase; font-size:12px; margin-top:4px; }
+  .startCard p { color:var(--mut); font-size:14px; line-height:1.55; margin:12px 0 16px; }
+  .startCard input[type="text"] { width:100%; background:#0b0f16; color:#fff; text-align:center;
+    border:1px solid #33415a; border-radius:11px; padding:13px; font-size:17px; font-weight:700;
     user-select:text; -webkit-user-select:text; }
   .swatches { display:flex; justify-content:center; gap:10px; margin:16px 0; }
   .swatch { width:40px; height:40px; border-radius:50%; border:3px solid transparent; cursor:pointer; }
   .swatch.sel { border-color:#fff; transform:scale(1.12); }
-  #startBtn { width:100%; background:#e8871e; color:#fff; border:none; border-radius:12px;
-    padding:15px; font-size:17px; font-weight:900; cursor:pointer; letter-spacing:.03em; }
-  .hubTab { background:#1e2939; color:#eef2f9; border:1px solid #3a4a66; border-radius:999px;
-    padding:7px 12px; font-size:13px; font-weight:700; cursor:pointer; }
-  .hubTab.sel { background:#e8871e; border-color:#e8871e; color:#fff; }
-  #hubTabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
-  #hubPanel { max-height:78vh; }
-  .panel h3 { font-size:14px; margin:12px 0 6px; color:#f0a24a; }
-  .panel input[type="password"], .panel input[type="number"], .panel select {
-    width:100%; background:#0d1220; color:#eef2f9; border:1px solid #3a4a66;
-    border-radius:10px; padding:11px; font-size:15px; margin-bottom:8px;
-    user-select:text; -webkit-user-select:text; }
-  #zoomBtns { position:fixed; right:12px; bottom:calc(128px + env(safe-area-inset-bottom));
-    z-index:6; display:flex; flex-direction:column; gap:8px; }
-  #zoomBtns button { width:44px; height:44px; border-radius:50%; border:2px solid rgba(255,255,255,.35);
-    background:rgba(39,50,71,.9); color:#fff; font-size:22px; font-weight:800; cursor:pointer;
-    box-shadow:0 4px 14px rgba(0,0,0,.5); }
   .startTabs { display:flex; gap:8px; margin-bottom:14px; }
-  .startTabs button { flex:1; padding:11px; border-radius:11px; border:1px solid #3a4a66;
-    background:#1e2939; color:#eef2f9; font-size:15px; font-weight:800; cursor:pointer; }
-  .startTabs button.sel { background:#e8871e; border-color:#e8871e; color:#fff; }
-  #loginBtn { width:100%; background:#273247; color:#fff; border:1px solid #3a4a66;
-    border-radius:12px; padding:13px; font-size:15px; font-weight:800; cursor:pointer; margin-top:10px; }
-  .startCard .tagline { color:#f0a24a; font-weight:800; letter-spacing:.14em;
-    text-transform:uppercase; font-size:12px; margin-top:4px; }
-  @media (max-width:560px) { .chip { font-size:12px; padding:3px 7px; } .barWrap { width:48px; } }
-  /* Main-menu mode (boot for new players, ALWAYS after logout/session end):
-     landing screen only — no HUD, joystick, buttons, feed or panels. */
-  body.menu-open .hud, body.menu-open #joyBase, body.menu-open .roundBtn,
-  body.menu-open #zoomBtns, body.menu-open #feed, body.menu-open #zoneLabel,
-  body.menu-open .panel { display:none !important; }
+  .startTabs button { flex:1; padding:12px; border-radius:11px; border:1px solid #33415a;
+    background:#18202f; color:var(--txt); font-size:15px; font-weight:850; cursor:pointer; }
+  .startTabs button.sel { background:var(--amber); border-color:var(--amber); color:#1a1206; }
+  #startBtn { width:100%; background:linear-gradient(160deg,#f59e0b,#d97706); color:#1a1206;
+    border:none; border-radius:12px; padding:15px; font-size:17px; font-weight:950; cursor:pointer; }
+  #loginBtn { width:100%; background:#18202f; color:#fff; border:1px solid #33415a;
+    border-radius:12px; padding:13px; font-size:15px; font-weight:850; cursor:pointer; margin-top:10px; }
+  /* portrait: still fully usable, tighter HUD */
+  @media (orientation:portrait) {
+    .hud { max-width:74vw; } #hint { display:none; }
+    #joyBase { width:118px; height:118px; } #zoomBtns { right:calc(148px + env(safe-area-inset-right)); }
+    #feed { max-width:52vw; bottom:calc(150px + env(safe-area-inset-bottom)); }
+    .menuRail { flex-basis:128px; } .menuRail p { display:none; }
+    .tileGrid { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); }
+    .tile { min-height:92px; font-size:13px; } #menuLogout { flex-basis:58px; }
+    .titleRail { width:50px; } .panelBody { padding:13px; }
+  }
+  @media (max-height:430px) { .tile { min-height:86px; } .tile .ic { width:27px; height:27px; } }
+  /* Main-menu mode: landing only — no HUD/joystick/buttons/feed/panels/menu. */
+  body.menu-open .hud, body.menu-open #rightHud, body.menu-open #joyBase,
+  body.menu-open #zoomBtns, body.menu-open #feed, body.menu-open .panel,
+  body.menu-open #blockMenu { display:none !important; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 
 <div class="hud">
-  <span class="chip" id="nameChip">Inmate</span>
-  <span class="chip" id="statusChip"><span class="dot"></span><span id="statusText">Connecting</span></span>
-  <span class="chip" id="levelChip">Lv 1<span class="barWrap"><span class="bar" id="xpBar" style="width:0%"></span></span></span>
-  <span class="chip" id="cashChip">$0</span>
-  <span class="chip" id="bankChip"><small>Bank</small> $0</span>
-  <span class="chip">HP<span class="barWrap"><span class="bar" id="hpBar" style="width:100%"></span></span></span>
-  <span class="chip">Energy<span class="barWrap"><span class="bar" id="enBar" style="width:100%"></span></span></span>
-  <span class="chip" id="heatChip">Heat 0</span>
-  <span class="chip" id="dayChip">Day 1</span>
-  <span class="chip" id="onlineChip" style="display:none">Online 1</span>
+  <div class="hudChips">
+    <span class="chip" id="favoursChip"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></svg> 0</span>
+    <span class="chip" id="bankChip"><small>Bank</small> $0</span>
+    <span class="chip" id="cashChip">$0</span>
+    <span class="chip" id="statusChip"><span class="dot"></span><span id="statusText">Connecting</span></span>
+  </div>
+  <button id="playerCard" title="Inmate file">
+    <span id="nameChip">Inmate</span>
+    <span id="cardSub">Day 1</span>
+    <span class="cardBars">
+      <span id="levelChip">Lv 1</span>
+      <span class="barWrap"><span class="bar" id="xpBar" style="width:0%"></span></span>
+    </span>
+    <span class="cardBars">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S4 15.5 4 9.8A4.6 4.6 0 0 1 12 6a4.6 4.6 0 0 1 8 3.8c0 5.7-8 10.7-8 10.7z"/></svg>
+      <span id="hpNum">100</span>
+      <span class="barWrap"><span class="bar" id="hpBar" style="width:100%"></span></span>
+      <span class="chip" id="heatChip"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3-2 4.5-2 7a2.5 2.5 0 0 0 5 0c0-1-.5-1.8-1-2.6 2.3 1.4 4 3.9 4 6.6a6 6 0 0 1-12 0c0-4.5 4.5-6.5 6-11z"/></svg> 0</span>
+    </span>
+    <span class="cardBars"><small>Energy</small>
+      <span class="barWrap"><span class="bar" id="enBar" style="width:100%"></span></span>
+      <span class="chip" id="dayChip">Day 1</span>
+      <span class="chip" id="onlineChip" style="display:none">Online 1</span>
+    </span>
+  </button>
+  <div class="hudIcons">
+    <button class="iconBtn amber" id="menuBtn" title="Block Menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button class="iconBtn" id="eventsBtn" title="Events and news"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4"/></svg></button>
+    <button class="iconBtn" id="mailBtn" title="Mail"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><span class="badge" id="mailBadge">0</span></button>
+  </div>
 </div>
-<div id="zoneLabel"></div>
+<div id="rightHud">
+  <button class="iconBtn" id="shoutBtn" title="Shoutbox"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+  <button id="actionBtn">EXPLORE</button>
+  <div id="zoneLabel"></div>
+  <div id="hint">Drag right side: camera &middot; Push stick far: run</div>
+</div>
 <div id="feed"></div>
-
 <div id="joyBase"><div id="joyKnob"></div></div>
-<button class="roundBtn" id="actionBtn">ACT</button>
-<button class="roundBtn" id="shoutBtn" title="Shoutbox">💬</button>
-<button class="roundBtn" id="menuBtn" title="Menu / wiki">☰</button>
-<div id="zoomBtns"><button id="zoomIn" title="Zoom in">+</button><button id="zoomOut" title="Zoom out">−</button></div>
+<div id="zoomBtns"><button id="zoomIn" title="Zoom in">+</button><button id="zoomOut" title="Zoom out">&minus;</button></div>
 
-<div class="panel" id="actionPanel">
-  <h2 id="actionTitle">Zone</h2>
-  <p id="actionDesc"></p>
-  <div id="actionButtons"></div>
-  <button class="closeBtn" data-close="actionPanel">Close</button>
+<div id="blockMenu" role="dialog" aria-label="Block Menu">
+  <button class="railClose" id="menuClose" title="Close menu">&#10005;</button>
+  <div class="menuRail">
+    <h2><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> BLOCK MENU</h2>
+    <p>Walk to glowing signs and tap the action button, or jump straight in here.
+    Shared world; everyone Glen shares this Space with. (AI) inmates are computer-controlled.</p>
+    <p id="menuStats"></p>
+  </div>
+  <div class="tileGrid" id="tileGrid"></div>
+  <button id="menuLogout">Log out (progress saved)</button>
 </div>
 
-<div class="panel" id="shoutPanel">
-  <h2>Shoutbox</h2>
+<div class="panel" id="actionPanel"><div class="panelFlex">
+  <div class="titleRail"><button class="railClose" data-close="actionPanel">&#10005;</button>
+    <div class="railTitle" id="actionRail">Zone</div></div>
+  <div class="panelBody"><h2 id="actionTitle">Zone</h2><p id="actionDesc"></p>
+  <div id="actionButtons"></div></div>
+</div></div>
+
+<div class="panel" id="shoutPanel"><div class="panelFlex">
+  <div class="titleRail"><button class="railClose" data-close="shoutPanel">&#10005;</button>
+    <div class="railTitle">Shoutbox</div></div>
+  <div class="panelBody"><h2>Shoutbox</h2>
   <p>Everyone online in the prison hears this.</p>
   <div class="row">
     <input type="text" id="shoutInput" maxlength="200" placeholder="Shout something…" autocomplete="off">
@@ -169,40 +291,16 @@
   <div class="row">
     <button class="actBtn" id="shoutSend">Send shout</button>
     <button class="actBtn" data-close="shoutPanel">Close</button>
-  </div>
-</div>
+  </div></div>
+</div></div>
 
-<div class="panel" id="menuPanel">
-  <h2>Cell Block V2 — Wiki &amp; Menu</h2>
-  <p><b>Zones:</b> your cell (rest &amp; comfort), jobs wing (laundry, kitchen, workshop),
-  yard (train, spar, hustle), market (buy/sell goods), bank, noticeboard, graveyard, hallways.
-  Crimes pay well but raise <b>Guard Heat</b> — patrols shakedown hot inmates and confiscate cash.
-  Bank savings earn <b>3% interest per real calendar day</b> (6% while Respected), applied once per
-  elapsed day when you open the game. Earn favours from the Warden's errands in the cell block;
-  spend 5 favours to become <b>Respected</b>.</p>
-  <p id="menuStats"></p>
-  <div class="row">
-    <button class="actBtn" id="hubAccountBtn">Account<small>Register / log in — server save</small></button>
-    <button class="actBtn" id="hubSurgeonBtn">The Surgeon<small>12-category look customiser</small></button>
-  </div>
-  <div class="row">
-    <button class="actBtn" id="hubMarketBtn">Market &amp; Bounties<small>Player trading, hits, gangs, mail</small></button>
-    <button class="actBtn" id="hubCellBtn">My Cell<small>Furniture, presets, knock-through</small></button>
-  </div>
-  <div class="row">
-    <button class="actBtn" id="exportBtn">Export save code<small>Copy your progress to another device</small></button>
-    <button class="actBtn" id="importBtn">Import save code<small>Replace progress from a code</small></button>
-  </div>
-  <textarea id="saveCodeBox" rows="3" placeholder="Save code appears / paste here" style="display:none"></textarea>
-  <button class="closeBtn" data-close="menuPanel">Close</button>
-</div>
-
-<div class="panel" id="hubPanel">
-  <h2 id="hubTitle">Hub</h2>
-  <div id="hubTabs"></div>
-  <div id="hubBody"></div>
-  <button class="closeBtn" data-close="hubPanel">Close</button>
-</div>
+<div class="panel" id="hubPanel"><div class="panelFlex">
+  <div class="titleRail"><button class="railClose" data-close="hubPanel">&#10005;</button>
+    <div class="railTitle" id="hubRail">Hub</div></div>
+  <div class="panelBody"><h2 id="hubTitle">Hub</h2>
+  <div id="hubTabs" style="display:none"></div>
+  <div id="hubBody"></div></div>
+</div></div>
 
 <div id="toast"></div>
 
@@ -477,15 +575,28 @@ function feed(text, kind, who) {
   setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 9000);
 }
 function refreshHud() {
-  $("nameChip").textContent = identityLabel() + (account && S.respected ? " ★" : "");
-  $("levelChip").firstChild.textContent = "Lv " + S.level + " ";
+  const nm = $("nameChip");
+  nm.textContent = "";
+  nm.appendChild(document.createTextNode(displayName() + " Lv" + S.level + " "));
+  if (account && account.isOwner) {
+    const t = document.createElement("span"); t.className = "ownerTag"; t.textContent = "OWNER";
+    nm.appendChild(t);
+  }
+  const dayNo0 = Math.max(1, dayDiff(S.startDate, todayKey()) + 1);
+  $("cardSub").textContent = (account ? account.prisonerId : "Guest") + " · Day " + dayNo0 +
+    " · " + (currentZone ? currentZone.name : "The Block") + (S.respected ? " · Respected" : "");
+  $("favoursChip").lastChild.textContent = " " + S.favours;
+  $("hpNum").textContent = Math.round(S.hp);
+  const mb = $("mailBadge");
+  if (mb) { mb.textContent = unreadMail; mb.style.display = unreadMail ? "flex" : "none"; }
+  $("levelChip").textContent = "Lv " + S.level;
   $("xpBar").style.width = Math.min(100, (S.xp / xpForLevel(S.level)) * 100) + "%";
   $("cashChip").textContent = money(S.cash);
   $("bankChip").innerHTML = "<small>Bank</small> " + money(S.bank);
   $("hpBar").style.width = Math.max(0, Math.min(100, S.hp)) + "%";
   $("enBar").style.width = Math.max(0, Math.min(100, S.energy)) + "%";
   const heat = $("heatChip");
-  heat.textContent = "Heat " + Math.round(S.heat);
+  heat.lastChild.textContent = " " + Math.round(S.heat);
   heat.classList.toggle("hot", S.heat >= 45);
   const dayNo = Math.max(1, dayDiff(S.startDate, todayKey()) + 1);
   $("dayChip").textContent = "Day " + dayNo + " · " + todayKey();
@@ -501,8 +612,9 @@ function setStatus(state, text) {
   refreshHud();
 }
 
-// --- zone action panel ---------------------------------------------------------
 let currentZone = null;
+let unreadMail = 0;
+// --- zone action panel ---------------------------------------------------------
 function actButton(label, sub, fn, disabled) {
   const b = document.createElement("button");
   b.className = "actBtn";
@@ -517,6 +629,7 @@ function renderActions() {
   const z = currentZone;
   if (!z) return;
   $("actionTitle").textContent = z.name;
+  $("actionRail").textContent = z.name;
   $("actionDesc").textContent = z.desc;
   const box = $("actionButtons");
   box.innerHTML = "";
@@ -697,10 +810,12 @@ function renderActions() {
 }
 function openPanel(id) {
   for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
+  $("blockMenu").classList.remove("open");
   $(id).style.display = "block";
 }
 function closePanels() {
   for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
+  const bm = $("blockMenu"); if (bm) bm.classList.remove("open");
 }
 function setStartTab(login) {
   $("tabNew").classList.toggle("sel", !login);
@@ -730,25 +845,83 @@ function enterGame() {
 }
 document.querySelectorAll("[data-close]").forEach((b) =>
   b.addEventListener("click", () => { $(b.dataset.close).style.display = "none"; }));
-$("actionBtn").addEventListener("click", () => { renderActions(); openPanel("actionPanel"); });
-$("shoutBtn").addEventListener("click", () => { openPanel("shoutPanel"); $("shoutInput").focus(); });
-$("menuBtn").addEventListener("click", () => {
-  $("menuStats").textContent = (account ? "Prisoner ID " + account.prisonerId : "Guest (device save)") + " · Level " + S.level +
-    " · Cash " + money(S.cash) + " · Bank " + money(S.bank) + " · Favours " + S.favours +
-    (S.respected ? " · Respected ★" : "") + " · Cell comfort Lv " + S.comfort +
-    " · Jobs " + S.jobsDone + " · Crimes " + S.crimesDone + " · Spar W/L " + S.wins + "/" + S.losses;
-  openPanel("menuPanel");
+$("actionBtn").addEventListener("click", () => {
+  if (!currentZone) { openBlockMenu(); return; }
+  renderActions(); openPanel("actionPanel");
 });
-$("exportBtn").addEventListener("click", () => {
-  const box = $("saveCodeBox");
+$("shoutBtn").addEventListener("click", () => { openPanel("shoutPanel"); $("shoutInput").focus(); });
+// --- Block Menu (Space-style tile grid) --------------------------------------
+const TILE_ICONS = {
+  cell: "M4 21V8l8-5 8 5v13M9 21v-6h6v6",
+  ring: "M7 4v16M17 4v16M7 8h10M7 12h10M7 16h10",
+  inventory: "M5 8h14l-1.5 12h-11zM9 8a3 3 0 0 1 6 0",
+  roster: "M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c.6-3.4 2.6-5 5-5s4.4 1.6 5 5M16 11a3 3 0 1 0-1.5-5.6M17.5 15.3c2 .6 3.2 2.1 3.5 4.7",
+  mail: "M4 6h16v12H4zM4 7l8 6 8-6",
+  surgeon: "M6 3v7a4 4 0 0 0 8 0V3M6 3H4m2 0h2m4 0h2m-2 0h2M10 14v7M7 21h6",
+  crimes: "M12 3l8 4v5c0 5-3.5 7.8-8 9-4.5-1.2-8-4-8-9V7zM9.5 12l2 2 3.5-4",
+  market: "M4 10l1.5-5h13L20 10M4 10h16v10H4zM9 20v-6h6v6",
+  gangs: "M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6l-4.9 2.6.9-5.5-4-3.9L9.5 8z",
+  notice: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+  inmate: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21c.8-4 3.4-6 7-6s6.2 2 7 6",
+  jobs: "M4 8h16v12H4zM9 8V5h6v3M4 13h16",
+  bank: "M3 9l9-6 9 6M5 9v10M10 9v10M14 9v10M19 9v10M3 21h18",
+  warden: "M12 4l7 3v5c0 4.5-3 7.2-7 8.5C8 19.2 5 16.5 5 12V7z",
+  shoutbox: "M4 5h16v11H9l-5 4z",
+  rules: "M6 3h13v18H6zM9 8h7M9 12h7M9 16h4",
+  wiki: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11",
+  owner: "M4 18h16M5 18l-1.5-9L9 13l3-7 3 7 5.5-4L19 18",
+  events: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"
+};
+const BLOCK_TILES = [
+  ["cell", "My Cell"], ["ring", "Ring & Bounties"], ["inventory", "Inventory"],
+  ["roster", "Roster"], ["mail", "Mail"], ["surgeon", "The Surgeon"],
+  ["crimes", "Crimes"], ["market", "Open Market"], ["gangs", "Gangs"],
+  ["notice", "Noticeboard"], ["inmate", "Inmate"], ["jobs", "Jobs"],
+  ["bank", "Bank"], ["warden", "Warden & Mentors"], ["shoutbox", "Shoutbox"],
+  ["rules", "Rules"], ["wiki", "Wiki"], ["owner", "Owner Panel"],
+  ["events", "Events & News"], ["settings", "Settings & Save"]
+];
+function openBlockMenu() {
+  closePanels();
+  $("menuStats").textContent = identityLabel() + " · Level " + S.level +
+    " · Cash " + money(S.cash) + " · Bank " + money(S.bank) + " · Favours " + S.favours +
+    (S.respected ? " · Respected" : "");
+  const grid = $("tileGrid"); grid.innerHTML = "";
+  for (const [id, label] of BLOCK_TILES) {
+    if (id === "owner" && !(account && account.isOwner)) continue;
+    const b = document.createElement("button");
+    b.className = "tile"; b.dataset.tile = id;
+    b.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' +
+      TILE_ICONS[id] + '"/></svg><span></span>';
+    b.querySelector("span").textContent = label;
+    if (id === "mail" && unreadMail) {
+      const bd = document.createElement("span"); bd.className = "badge";
+      bd.textContent = unreadMail; b.appendChild(bd);
+    }
+    b.addEventListener("click", () => {
+      $("blockMenu").classList.remove("open");
+      if (id === "shoutbox") { openPanel("shoutPanel"); $("shoutInput").focus(); }
+      else openHub(id);
+    });
+    grid.appendChild(b);
+  }
+  $("blockMenu").classList.add("open");
+}
+$("menuBtn").addEventListener("click", openBlockMenu);
+$("menuClose").addEventListener("click", () => $("blockMenu").classList.remove("open"));
+$("menuLogout").addEventListener("click", doLogout);
+$("eventsBtn").addEventListener("click", () => openHub("events"));
+$("mailBtn").addEventListener("click", () => openHub("mail"));
+$("playerCard").addEventListener("click", () => openHub("inmate"));
+function exportSaveCode(box) {
   box.style.display = "block";
   box.value = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
   box.select();
   if (navigator.clipboard) navigator.clipboard.writeText(box.value).catch(() => {});
   toast("Save code ready — copied if your browser allowed it.");
-});
-$("importBtn").addEventListener("click", () => {
-  const box = $("saveCodeBox");
+}
+function importSaveCode(box) {
   if (box.style.display === "none" || !box.value.trim()) {
     box.style.display = "block"; box.value = ""; box.focus();
     toast("Paste a save code, then tap Import again.");
@@ -758,10 +931,9 @@ $("importBtn").addEventListener("click", () => {
     const data = JSON.parse(decodeURIComponent(escape(atob(box.value.trim()))));
     S = Object.assign(defaultSave(), data);
     me.x = S.x || 6.5; me.y = S.y || 6.5;
-    applyDailyInterest(); refreshHud(); save(true); closePanels();
-    toast("Save imported. Welcome back, " + (S.name || "inmate") + ".");
+    applyDailyInterest(); refreshHud(); save(true); closePanels(); toast("Save imported. Welcome back, " + (S.name || "inmate") + ".");
   } catch (e) { toast("That save code didn't parse."); }
-});
+}
 
 // --- multiplayer ---------------------------------------------------------------
 let netState = "connecting";
@@ -993,6 +1165,26 @@ function parseDir(dir, fallback) {
 }
 
 let renderer = null, scene = null, camera3d = null, sunLight = null;
+let gfxQuality = "medium", soundOn = true;
+try {
+  gfxQuality = localStorage.getItem("cbv2_gfx") || "medium";
+  soundOn = localStorage.getItem("cbv2_sound") !== "0";
+} catch (e) { /* private mode */ }
+function applyGraphics() {
+  if (!renderer) return;
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  if (gfxQuality === "high") { renderer.setPixelRatio(d); renderer.shadowMap.enabled = true; }
+  else if (gfxQuality === "low") { renderer.setPixelRatio(1); renderer.shadowMap.enabled = false; }
+  else { renderer.setPixelRatio(Math.min(d, 1.6)); renderer.shadowMap.enabled = true; }
+  if (scene) scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+}
+function setGraphics(q) {
+  gfxQuality = q;
+  try { localStorage.setItem("cbv2_gfx", q); } catch (e) {}
+  qualityChecked = true; // manual choice wins over auto-tune
+  applyGraphics();
+  toast("Graphics: " + q);
+}
 let viewW = 0, viewH = 0, dpr = 1;
 let qualityChecked = false, frameTimeAcc = 0, frameCount = 0;
 const geoCache = new Map(), matCache = new Map();
@@ -1514,6 +1706,7 @@ function init3d() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   resize();
+  applyGraphics();
   buildWorld();
   for (let i = 0; i < guards.length; i++) {
     const m = buildCharacter(null, "#2c4a7c", true);
@@ -1531,7 +1724,7 @@ function resize() {
   viewW = window.innerWidth; viewH = window.innerHeight;
   dpr = Math.min(2, window.devicePixelRatio || 1);
   if (renderer) {
-    const cap = Math.min(viewW, viewH) < 700 ? 1.6 : 2;
+    const cap = gfxQuality === "high" ? 2 : gfxQuality === "low" ? 1 : 1.6;
     renderer.setPixelRatio(Math.min(dpr, cap));
     renderer.setSize(viewW, viewH, false);
   }
@@ -1645,7 +1838,7 @@ function update(now) {
   me.moving = len > 0.05;
   if (me.moving) {
     const nx = ix / Math.max(1, len), ny = iy / Math.max(1, len);
-    const speed = 4.4 * Math.min(1, len);
+    const speed = (len > 0.85 ? 7.0 : 4.4) * Math.min(1, len); // push stick far: run
     // Forward (away from camera) and right vectors in tile space.
     const fx = -Math.sin(cam.yaw), fy = -Math.cos(cam.yaw);
     const rx = Math.cos(cam.yaw), ry = -Math.sin(cam.yaw);
@@ -1662,7 +1855,7 @@ function update(now) {
       me.heading += dh * Math.min(1, dt * 12);
       me.dir = dirCode();
     }
-    me.walkPhase += dt * 11;
+    me.walkPhase += dt * (len > 0.85 ? 16 : 11);
     S.x = me.x; S.y = me.y;
     save();
   }
@@ -1730,8 +1923,11 @@ function update(now) {
   if (z !== currentZone) {
     currentZone = z;
     $("zoneLabel").textContent = z ? z.name : "";
-    $("actionBtn").style.display = z ? "block" : "none";
-    if (z) $("actionBtn").textContent = "ACT";
+    const ACT_LABEL = { cell: "ENTER MY CELL", block: "WARDEN'S OFFICE", jobs: "WORK A SHIFT",
+      yard: "TALK TO OFFICER DALE", hallway: "EXPLORE", notice: "READ NOTICEBOARD",
+      grave: "EXPLORE", market: "OPEN MARKET", bank: "BANK KIOSK" };
+    $("actionBtn").textContent = z ? (ACT_LABEL[z.id] || "EXPLORE") : "EXPLORE";
+    refreshHud();
   }
 
   sendState(now);
@@ -1742,7 +1938,6 @@ function update(now) {
 
 // --- accounts, server sync & hub panels -------------------------------------
 let serverData = { market: null, bounties: [], mail: [], notices: [], gangs: [], roster: [], meta: { banner: "", news: "", events: [] }, audit: [], ownerAccounts: [] };
-let unreadMail = 0;
 let pendingRegister = false;
 let syncTimer = 0;
 let suppressSync = false;
@@ -1923,9 +2118,12 @@ function onServerMessage(msg) {
 let currentHub = "account";
 const HUB_TABS = [
   ["account", "Account"], ["surgeon", "The Surgeon"], ["cell", "My Cell"],
-  ["market", "Market"], ["bounties", "Bounties"], ["gangs", "Gangs"],
-  ["mail", "Mail"], ["notice", "Noticeboard"], ["roster", "Roster"],
-  ["events", "Events"], ["wiki", "Wiki & Rules"], ["owner", "Owner"]
+  ["market", "Open Market"], ["bounties", "Bounties"], ["gangs", "Gangs"],
+  ["mail", "In-Game Mail"], ["notice", "Noticeboard"], ["roster", "Inmate Roster & Leaderboard"],
+  ["events", "Events & News"], ["wiki", "Wiki"], ["owner", "Owner Panel"],
+  ["inventory", "Inventory"], ["inmate", "Inmate File"], ["ring", "Ring & Bounties"],
+  ["crimes", "Crimes"], ["jobs", "Jobs"], ["bank", "Bank Kiosk"],
+  ["warden", "Warden, Mentors & Favours"], ["rules", "Rules"], ["settings", "Settings & Save"]
 ];
 function openHub(tab) {
   currentHub = tab || currentHub;
@@ -1970,7 +2168,9 @@ function renderHub(tab) {
     b.addEventListener("click", () => openHub(id));
     tabs.appendChild(b);
   }
-  $("hubTitle").textContent = (HUB_TABS.find(t => t[0] === tab) || ["", "Hub"])[1];
+  const hubName = (HUB_TABS.find(t => t[0] === tab) || ["", "Hub"])[1];
+  $("hubTitle").textContent = hubName;
+  $("hubRail").textContent = hubName;
   const box = $("hubBody"); box.innerHTML = "";
   const row = () => { const r = el("div", "row"); box.appendChild(r); return r; };
   const note = (t) => box.appendChild(el("p", "", t));
@@ -1984,7 +2184,7 @@ function renderHub(tab) {
       const idLine = el("div", "", "Your Prisoner ID: " + (account.prisonerId || "—"));
       idLine.style.cssText = "font-size:26px;font-weight:800;letter-spacing:1px;color:#ffb347;word-break:break-all";
       card.appendChild(idLine);
-      const nameLine = el("div", "", "Inmate: " + (account.name || "") + (account.isOwner ? "  👑 OWNER" : ""));
+      const nameLine = el("div", "", "Inmate: " + (account.name || "") + (account.isOwner ? " · OWNER" : ""));
       nameLine.style.cssText = "font-size:17px;font-weight:700;margin-top:6px";
       card.appendChild(nameLine);
       const saveLine = el("div", "", "Save your Prisoner ID + codeword. On another device you can log in with your Prisoner ID OR your inmate name.");
@@ -2124,7 +2324,7 @@ function renderHub(tab) {
       }, cell.knockThrough));
     const grid = el("div"); grid.style.cssText = "display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(" + size + ",1fr)";
     let selected = null;
-    const FURN = { bunk: ["🛏 Bunk", 60], desk: ["🪑 Desk", 45], plant: ["🪴 Plant Pot", 25], poster: ["🖼 Poster", 20],
+    const FURN = { bunk: ["Steel Bed", 60], desk: ["Steel Desk", 45], plant: ["Plant Pot", 25], poster: ["Poster", 20],
       rug: ["🧶 Rug", 35], shelf: ["📚 Shelf", 55], tv: ["📺 TV", 180], weights: ["🏋 Weights", 90] };
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const piece = cell.furniture.find(f => f.x === x && f.y === y);
@@ -2255,7 +2455,7 @@ function renderHub(tab) {
     r.appendChild(hubBtn("Contact the Owner", "Routes to the owner's inbox", () =>
       wsSend({ type: "mail_send", toOwner: true, subject: val("mailSubject") || "Player contact", body: val("mailBody") })));
     box.appendChild(el("h3", "", "Inbox"));
-    if (!serverData.mail.length) note("No mail.");
+    if (!serverData.mail.length) note("No mail. Market sales, transfers, bounties and Owner broadcasts land here.");
     for (const m of serverData.mail) {
       const d = item((m.read ? "" : "● ") + "<b>" + esc(m.fromName) + "</b> — " + esc(m.subject) + "<br>" + esc(m.body));
       d.addEventListener("click", () => wsSend({ type: "mail_read", mailId: m.id }));
@@ -2273,11 +2473,11 @@ function renderHub(tab) {
 
   if (tab === "roster") {
     if (needAccount(box)) return;
-    note("Inmate roster & leaderboard (by level, then wealth).");
+    note("Real accounts only, ranked by level then wealth. (AI) inmates in the yard are computer-controlled.");
     for (const p of serverData.roster) {
       item((p.online ? "🟢 " : "⚪ ") + "<b>" + esc(p.name) + "</b> " + esc(p.prisonerId) +
         " · Lv " + p.level + " · $" + Math.round(p.cash + p.bank) +
-        (p.gang ? " · " + esc(p.gang) : "") + (p.respected ? " ★" : "") + (p.isOwner ? " 👑" : ""));
+        (p.gang ? " · " + esc(p.gang) : "") + (p.respected ? " ★" : "") + (p.isOwner ? " · OWNER" : ""));
     }
     if (!serverData.roster.length) note("No accounts yet.");
   }
@@ -2323,6 +2523,270 @@ function renderHub(tab) {
     drawWiki();
   }
 
+
+  if (tab === "inventory") {
+    note("Everything you're carrying. Use consumables, or list goods on the Open Market.");
+    const owned = ITEMS.filter(i => (S.inventory[i.id] || 0) > 0);
+    if (!owned.length) note("Pockets empty. Buy supplies at the Open Market stalls.");
+    for (const it of owned) {
+      const r = row();
+      r.appendChild(hubBtn(it.name + " x" + S.inventory[it.id], it.use + " · value " + money(it.price), () => {
+        if (it.id === "coffee") { S.energy = Math.min(100, S.energy + 50); S.hp = Math.min(100, S.hp + 10); }
+        else if (it.id === "noodles") { S.energy = Math.min(100, S.energy + 30); }
+        else if (it.id === "book") { gainXp(25); }
+        else if (it.id === "poster") { S.comfort += 1; }
+        else if (it.id === "soap") { S.heat = Math.max(0, S.heat - 5); }
+        S.inventory[it.id] -= 1;
+        toast("Used " + it.name + "."); refreshHud(); save(); renderHub("inventory");
+      }));
+      r.appendChild(hubBtn("Sell at market", "Open the Open Market", () => openHub("market")));
+    }
+    const r = row();
+    r.appendChild(hubBtn("Supplies", "Spar supplies and cell comfort live in My Cell", () => openHub("cell")));
+  }
+
+  if (tab === "inmate") {
+    const dayNo = Math.max(1, dayDiff(S.startDate, todayKey()) + 1);
+    item("<b>" + esc(displayName()) + "</b>" + (account && account.isOwner ? " · OWNER" : "") +
+      "<br>Prisoner ID " + (account ? esc(account.prisonerId) : "Guest (device save)") +
+      " · Day " + dayNo + " · Level " + S.level + " (" + S.xp + "/" + xpForLevel(S.level) + " XP)" +
+      "<br>Fight record " + S.wins + "W / " + S.losses + "L · Gang " + esc(S.gang || "none") +
+      " · Favours " + S.favours + (S.respected ? " · RESPECTED" : ""));
+    const grid = el("div", "statGrid"); box.appendChild(grid);
+    const stats = [
+      ["CHARISMA", 3 + S.level + Math.floor(S.jobsDone / 3)],
+      ["REPUTATION", S.wins * 2 + (S.respected ? 10 : 0) + S.level],
+      ["GUARD HEAT", Math.round(S.heat)],
+      ["AGILITY", 3 + S.level + Math.floor(S.crimesDone / 2)],
+      ["INTELLECT", 3 + Math.floor(S.xp / 40)],
+      ["STRENGTH", 3 + S.level + S.wins]
+    ];
+    for (const [k, v] of stats) {
+      const t = el("div", "statTile");
+      t.appendChild(el("small", "", k)); t.appendChild(el("b", "", String(v)));
+      grid.appendChild(t);
+    }
+    let r = row();
+    const cust = hubBtn("Customise at The Surgeon", "Twelve categories, presets, live preview", () => openHub("surgeon"));
+    cust.classList.add("amber"); r.appendChild(cust);
+    r = row();
+    r.appendChild(hubBtn("Account", account ? "Prisoner ID, codeword, sync" : "Register / log in — server save", () => openHub("account")));
+    r.appendChild(hubBtn("Settings & Save", "Graphics, sound, save code", () => openHub("settings")));
+  }
+
+  if (tab === "ring") {
+    note("THE RING — spar for cash and pride, train on the weights, and settle bounties. Record " +
+      S.wins + "W / " + S.losses + "L.");
+    let r = row();
+    r.appendChild(hubBtn("Spar a rival", "Fight for cash (walk to the ring in the yard)", () => {
+      if (!spendEnergy(16)) return;
+      const winChance = 0.42 + S.level * 0.02 + (S.hp > 60 ? 0.08 : 0);
+      if (Math.random() < winChance) {
+        const prize = 14 + Math.floor(Math.random() * 20) + S.level * 2;
+        S.wins += 1; S.cash += prize; S.hp = Math.max(5, S.hp - 10); gainXp(16);
+        toast("You win the spar! +" + money(prize));
+      } else { S.losses += 1; S.hp = Math.max(5, S.hp - 18); gainXp(7); toast("You lose the spar."); }
+      refreshHud(); save(); renderHub("ring");
+    }));
+    r.appendChild(hubBtn("Train on the weights", "+XP, -15 energy", () => {
+      if (!spendEnergy(15)) return;
+      gainXp(18); S.hp = Math.min(100, S.hp + 4);
+      toast("Stronger. +18 XP"); refreshHud(); save(); renderHub("ring");
+    }));
+    box.appendChild(el("h3", "", "Bounties"));
+    if (needAccount(box)) { /* bounties need account */ }
+    else {
+      box.appendChild(hubInput("bountyTarget", "Target Prisoner ID or name", "text"));
+      box.appendChild(hubInput("bountyAmount", "Amount $", "number"));
+      r = row();
+      r.appendChild(hubBtn("Place bounty", "Server holds the cash", () => { syncNow(); setTimeout(() =>
+        wsSend({ type: "bounty_place", target: val("bountyTarget"), amount: Number(val("bountyAmount")) }), 250); }));
+      if (!serverData.bounties.length) note("No active bounties.");
+      for (const b of serverData.bounties) {
+        const rr = row();
+        rr.appendChild(hubBtn("$" + b.amount + " on " + (b.targetName || b.targetId), "Tap to claim", () =>
+          wsSend({ type: "bounty_claim", id: b.id })));
+      }
+    }
+  }
+
+  if (tab === "crimes") {
+    note("Crimes pay well but raise Guard Heat (" + Math.round(S.heat) + "). Hot inmates get shaken down — bank your cash, or bribe Officer Dale in the yard.");
+    const crimes = [
+      ["Pickpocket a passer-by", "Hallways · fast cash", "Pickpocket", 18, 9],
+      ["Move contraband", "Hallways · bigger payoff", "Contraband run", 38, 16],
+      ["Hustle dice game", "The Yard · rigged dice", "Dice hustle", 26, 11],
+      ["Shake down a bunk", "Cell Block · loot a stash", "Bunk shakedown", 22, 10],
+      ["Sneak supplies out", "Jobs Wing · sell stock", "Supply run", 30, 13],
+      ["Dig for a buried stash", "Graveyard · risky, rich", "Stash dig", 44, 15]
+    ];
+    for (const [label, sub, name, pay, heat] of crimes) {
+      const r = row();
+      r.appendChild(hubBtn(label, sub + " · +Heat", () => { doCrime(name, pay, heat); renderHub("crimes"); }));
+    }
+    const r = row();
+    r.appendChild(hubBtn("Bribe Officer Dale — $30", "Heat drops to zero", () => {
+      if (S.cash < 30) { toast("Dale wants $30. You don't have it."); return; }
+      if (S.heat <= 0) { toast("No heat to clear."); return; }
+      S.cash -= 30; S.heat = 0; toast("Dale pockets it. Heat cleared.");
+      refreshHud(); save(); renderHub("crimes");
+    }, S.cash < 30 || S.heat <= 0));
+  }
+
+  if (tab === "jobs") {
+    note("Honest work in the Jobs Wing. Shifts cost 18 energy and pay steady cash + XP. Jobs done: " + S.jobsDone + ".");
+    const jobs = [["Laundry shift", "Steady pay", "Laundry", 16, 12],
+      ["Kitchen shift", "Better pay", "Kitchen", 20, 12],
+      ["Workshop shift", "Best pay, more XP", "Workshop", 24, 16]];
+    for (const [label, sub, name, pay, xp] of jobs) {
+      const r = row();
+      r.appendChild(hubBtn(label, sub + " · -18 energy", () => { doJob(name, pay, xp); renderHub("jobs"); }));
+    }
+  }
+
+  if (tab === "bank") {
+    note("Bank Kiosk — savings are safe from shakedowns and earn " + (S.respected ? "6" : "3") +
+      "% interest per real calendar day, applied once per elapsed day.");
+    item("Cash <b>" + money(S.cash) + "</b> · Bank <b>" + money(S.bank) + "</b>" +
+      (S.respected ? " · RESPECTED rate 6%/day" : " · Respected rate 6%/day (5 favours)"));
+    let r = row();
+    r.appendChild(hubBtn("Deposit all cash", "Safe from shakedowns", () => {
+      if (S.cash <= 0) { toast("No cash to deposit."); return; }
+      S.bank = Math.round((S.bank + S.cash) * 100) / 100; S.cash = 0;
+      toast("Deposited. Bank: " + money(S.bank)); refreshHud(); save(true); renderHub("bank");
+    }, S.cash <= 0));
+    r.appendChild(hubBtn("Deposit $50", "Keep some cash on you", () => {
+      const amt = Math.min(50, S.cash);
+      if (amt <= 0) { toast("No cash to deposit."); return; }
+      S.cash -= amt; S.bank = Math.round((S.bank + amt) * 100) / 100;
+      toast("Deposited " + money(amt) + "."); refreshHud(); save(true); renderHub("bank");
+    }, S.cash <= 0));
+    r = row();
+    r.appendChild(hubBtn("Withdraw $50", "Cash in hand can be confiscated", () => {
+      const amt = Math.min(50, S.bank);
+      if (amt <= 0) { toast("Bank is empty."); return; }
+      S.bank = Math.round((S.bank - amt) * 100) / 100; S.cash += amt;
+      toast("Withdrew " + money(amt) + "."); refreshHud(); save(true); renderHub("bank");
+    }, S.bank <= 0));
+    r.appendChild(hubBtn("Withdraw all", "Bank balance " + money(S.bank), () => {
+      if (S.bank <= 0) { toast("Bank is empty."); return; }
+      S.cash += S.bank; S.bank = 0;
+      toast("Withdrew everything."); refreshHud(); save(true); renderHub("bank");
+    }, S.bank <= 0));
+  }
+
+  if (tab === "warden") {
+    note("Favours: " + S.favours + " · Status: " + (S.respected ? "RESPECTED (6%/day bank interest)" : "ordinary inmate") +
+      ". Run the Warden's errands, spend favours, train with mentors.");
+    let r = row();
+    r.appendChild(hubBtn("Warden's errand", "Run messages, earn 1 favour (-10 energy)", () => {
+      if (!spendEnergy(10)) return;
+      S.favours += 1; gainXp(8);
+      toast("The Warden nods. Favours: " + S.favours); refreshHud(); save(); renderHub("warden");
+    }));
+    const claim = hubBtn(S.respected ? "You are Respected" : "Claim Respected — 5 favours",
+      "6%/day bank interest, guards go easier", () => {
+        if (S.respected) { toast("Already Respected."); return; }
+        if (S.favours < 5) { toast("You need 5 favours (have " + S.favours + ")."); return; }
+        S.favours -= 5; S.respected = true;
+        toast("RESPECTED. Bank interest is now 6%/day."); refreshHud(); save(); renderHub("warden");
+      }, S.respected || S.favours < 5);
+    claim.classList.add("amber"); r.appendChild(claim);
+    box.appendChild(el("h3", "", "Spend favours"));
+    const spends = [
+      ["Extra yard time", "1 favour · +40 energy", 1, () => { S.energy = Math.min(100, S.energy + 40); }],
+      ["Infirmary priority", "1 favour · +50 HP", 1, () => { S.hp = Math.min(100, S.hp + 50); }],
+      ["Supply crate", "2 favours · noodles + coffee", 2, () => {
+        S.inventory.noodles = (S.inventory.noodles || 0) + 1;
+        S.inventory.coffee = (S.inventory.coffee || 0) + 1; }],
+      ["Commissary credit", "2 favours · +$40 cash", 2, () => { S.cash += 40; }],
+      ["Duchess's blessing", "1 favour · +20 XP", 1, () => gainXp(20)]
+    ];
+    const cards = el("div", "cardRow"); box.appendChild(cards);
+    for (const [label, sub, cost, fn] of spends) {
+      const c = el("div", "miniCard");
+      c.appendChild(el("b", "", label)); c.appendChild(el("span", "", sub));
+      const b = hubBtn("Spend " + cost, "", () => {
+        if (S.favours < cost) { toast("Not enough favours."); return; }
+        S.favours -= cost; fn();
+        toast(label + " granted."); refreshHud(); save(); renderHub("warden");
+      }, S.favours < cost);
+      b.style.marginTop = "9px"; c.appendChild(b); cards.appendChild(c);
+    }
+    box.appendChild(el("h3", "", "Mentors"));
+    const mentors = [
+      ["Bruno 'The Wall'", "Train strength · $40 · +30 XP", 40, 30],
+      ["Slink", "Learn the hustle · $30 · +22 XP, heat -10", 30, 22],
+      ["The Professor", "Study the angles · $50 · +45 XP", 50, 45]
+    ];
+    const mc = el("div", "cardRow"); box.appendChild(mc);
+    for (const [label, sub, cost, xp] of mentors) {
+      const c = el("div", "miniCard");
+      c.appendChild(el("b", "", label)); c.appendChild(el("span", "", sub));
+      const b = hubBtn("Train $" + cost, "", () => {
+        if (S.cash < cost) { toast("Not enough cash."); return; }
+        if (!spendEnergy(12)) return;
+        S.cash -= cost; gainXp(xp);
+        if (label === "Slink") S.heat = Math.max(0, S.heat - 10);
+        toast(label + " puts you through it. +" + xp + " XP");
+        refreshHud(); save(); renderHub("warden");
+      }, S.cash < cost);
+      b.style.marginTop = "9px"; c.appendChild(b); mc.appendChild(c);
+    }
+  }
+
+  if (tab === "rules") {
+    note("Block rules. The Owner can ban, mute and confiscate — every Owner action is audit-logged.");
+    for (const t of [
+      "No exploiting, no harassment, no real-money trading.",
+      "Bank interest is per real calendar day — there is no Sleep shortcut.",
+      "Muted inmates can't shout or post notes. Banned inmates can't log in.",
+      "Market sales, transfers and bounties are server-validated; cash moves between accounts.",
+      "(AI) inmates are computer-controlled. Everyone else is a real account Glen shared this prison with."
+    ]) item(esc(t));
+  }
+
+  if (tab === "settings") {
+    box.appendChild(el("h3", "", "Graphics quality"));
+    note("High: full resolution + shadows. Medium: balanced (recommended). Low: fastest, shadows off.");
+    let r = row();
+    for (const q of ["high", "medium", "low"]) {
+      const b = el("button", "hubTab" + (gfxQuality === q ? " sel" : ""),
+        q[0].toUpperCase() + q.slice(1));
+      b.addEventListener("click", () => { setGraphics(q); renderHub("settings"); });
+      r.appendChild(b);
+    }
+    box.appendChild(el("h3", "", "Sound"));
+    r = row();
+    const snd = hubBtn("Sound " + (soundOn ? "ON" : "OFF"), "Tap to toggle", () => {
+      soundOn = !soundOn;
+      try { localStorage.setItem("cbv2_sound", soundOn ? "1" : "0"); } catch (e) {}
+      renderHub("settings");
+    });
+    r.appendChild(snd);
+    box.appendChild(el("h3", "", "Save code backup"));
+    const codeBox = el("textarea"); codeBox.id = "saveCodeBox"; codeBox.rows = 3;
+    codeBox.placeholder = "Save code appears / paste here"; codeBox.style.display = "none";
+    box.appendChild(codeBox);
+    r = row();
+    r.appendChild(hubBtn("Export save code", "Copy your progress to another device", () => exportSaveCode(codeBox)));
+    r.appendChild(hubBtn("Import save code", "Replace progress from a code", () => importSaveCode(codeBox)));
+    box.appendChild(el("h3", "", "Contact the Owner"));
+    box.appendChild(hubInput("contactSubject", "Subject", "text"));
+    box.appendChild(hubInput("contactBody", "Message to the Owner", "text"));
+    r = row();
+    r.appendChild(hubBtn("Send to Owner", "Routes to the owner's inbox", () => {
+      if (!account) { toast("Log in first so the Owner can reply."); return; }
+      wsSend({ type: "mail_send", toOwner: true,
+        subject: val("contactSubject") || "Player contact", body: val("contactBody") });
+      toast("Sent to the Owner.");
+    }));
+    r = row();
+    r.appendChild(hubBtn("Account", "Prisoner ID, codeword, sync", () => openHub("account")));
+    const out = hubBtn("Log out", "Progress saved — back to main menu", doLogout);
+    out.classList.add("danger"); r.appendChild(out);
+  }
+
   if (tab === "owner") {
     if (!(account && account.isOwner)) { note("Owner only."); return; }
     note("Owner Panel — every action is audit-logged on the server.");
@@ -2332,7 +2796,7 @@ function renderHub(tab) {
     for (const a of serverData.ownerAccounts) {
       item("<b>" + esc(a.name) + "</b> " + esc(a.prisonerId) + " · Lv " + a.level +
         " · $" + Math.round(a.cash) + " · bank $" + Math.round(a.bank) +
-        (a.banned ? " · BANNED" : "") + (a.muted ? " · MUTED" : "") + (a.isOwner ? " 👑" : ""));
+        (a.banned ? " · BANNED" : "") + (a.muted ? " · MUTED" : "") + (a.isOwner ? " · OWNER" : ""));
     }
     box.appendChild(hubInput("ownerTarget", "Target Prisoner ID or name", "text"));
     box.appendChild(hubInput("ownerAmount", "Amount / level / new codeword", "text"));
@@ -2494,10 +2958,6 @@ function boot() {
       ? "Welcome back, " + displayName() + " · " + account.prisonerId + "."
       : "Welcome back. You're playing as Guest (device save) — log in via Menu → Account.", "sys");
   }
-  $("hubAccountBtn").addEventListener("click", () => openHub("account"));
-  $("hubSurgeonBtn").addEventListener("click", () => openHub("surgeon"));
-  $("hubMarketBtn").addEventListener("click", () => openHub("market"));
-  $("hubCellBtn").addEventListener("click", () => openHub("cell"));
   refreshHud();
   requestAnimationFrame(update);
   // Re-check interest if the app stays open across midnight.
