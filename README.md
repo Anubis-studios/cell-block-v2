@@ -66,11 +66,24 @@ Until step 3 is done, the game runs fully playable offline and shows
   (6% while Respected), applied once per elapsed calendar day when you open
   the game. The day counter is locked to the real-world date — there is no
   way to advance days from inside the game.
-- **Save data:** progression (name, Prisoner ID, level, cash, bank, cell
-  comfort, inventory, records) is stored in `localStorage` on each device,
-  with a save-code export/import in the in-game menu for moving between
-  devices. The server holds live presence only (who is online and where),
-  not accounts.
+- **Accounts & server saves:** register in-game (Menu → Account) for a
+  Prisoner ID + codeword (stored hashed with scrypt on the server). The
+  **first account registered is the prison Owner** and gets the Owner Panel
+  (ban/mute, codeword resets, stat/cash editing, gifts/confiscation, item
+  grants, banners, Latest News, mail-all, events, audit log). Your save —
+  progression, cash, bank, inventory, Surgeon look, cell layout — syncs to
+  the server and follows you across Android, Web and Windows. Registering
+  uploads your current device progress as the starting server save.
+- **Server-validated systems:** player-to-player Open Market (My Posts /
+  My Sales), bounties, cash transfers/gifts, mail, noticeboard, gangs and
+  territory claims, roster/leaderboard, events/news. Bank interest is
+  applied **server-side** per real calendar day.
+- **The Surgeon & your cell:** 12-category look customiser with rotatable
+  preview and 10 presets; furnishable cell with comfort tiers, layout
+  presets and the $450 knock-through to 4×4.
+- **Offline fallback:** with no connection the game plays from the device
+  save (`localStorage`, clearly labelled) and syncs when the server is
+  reachable again. Save-code export/import still works.
 
 ## Honest limitations
 
@@ -80,9 +93,13 @@ Until step 3 is done, the game runs fully playable offline and shows
 - **Debug APK:** the CI-built APK is a debug-signed sideload build for your
   own phone/testing. It is not a Play Store release build (that needs a
   release signing key and an AAB).
-- **No server-side accounts yet:** anyone with the link can join under any
-  name; progression lives on the device. Server-validated accounts/economy
-  are a later step if the game grows.
+- **Database required for permanent accounts:** set `DATABASE_URL` on the
+  Render service to a Neon Postgres connection string (free tier:
+  neon.tech → new project → copy the connection string → Render service →
+  Environment → add `DATABASE_URL`). Tables are created automatically.
+  Without it the server runs in-memory and logs a loud warning — accounts
+  then reset on every restart/redeploy. Never commit the connection string
+  to this repo.
 
 ## Repository layout
 
@@ -99,8 +116,10 @@ render.yaml     Optional Render Blueprint
 ## Local development
 
 ```bash
-# Server
+# Server (in-memory accounts unless DATABASE_URL is set)
 cd server && npm install && npm start        # http://localhost:8080/ , /health
+# Permanent accounts locally:
+DATABASE_URL=postgres://… npm start
 
 # Client: open www/index.html in a browser, or serve the folder:
 npx serve www
