@@ -2,10 +2,11 @@
 // WebSocket (wss://) traffic is never intercepted: service workers only see
 // http(s) fetches, and below we pass through anything that is not a
 // same-origin GET, so live game traffic goes straight to the network.
-const CACHE_NAME = "cell-block-v2-shell-v1";
+const CACHE_NAME = "cell-block-v2-shell-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
+  "./vendor/three.min.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
