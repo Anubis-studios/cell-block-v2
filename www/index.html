@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cell Block V2">
+<title>Cell Block V2</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#0b0e13; color:#e8edf5;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action:none;
+    user-select:none; -webkit-user-select:none; }
+  #game { position:fixed; inset:0; display:block; }
+  .hud { position:fixed; left:0; right:0; top:0; padding:calc(6px + env(safe-area-inset-top)) 8px 6px;
+    display:flex; flex-wrap:wrap; gap:6px; align-items:center; pointer-events:none; z-index:5; }
+  .chip { background:rgba(16,21,32,.88); border:1px solid #2b3648; border-radius:10px;
+    padding:4px 9px; font-size:13px; font-weight:600; white-space:nowrap; }
+  .chip small { color:#93a3ba; font-weight:500; }
+  #statusChip .dot { display:inline-block; width:9px; height:9px; border-radius:50%;
+    background:#8a94a6; margin-right:6px; vertical-align:1px; }
+  #statusChip.online .dot { background:#35d07f; }
+  #statusChip.connecting .dot, #statusChip.reconnecting .dot { background:#f2b234; }
+  .barWrap { width:74px; height:8px; background:#232c3d; border-radius:5px; overflow:hidden;
+    display:inline-block; vertical-align:middle; margin-left:5px; }
+  .bar { height:100%; border-radius:5px; transition:width .25s; }
+  #xpBar { background:#e8871e; } #hpBar { background:#35d07f; } #enBar { background:#3e9be9; }
+  #heatChip.hot { border-color:#e0483e; color:#ffb3ad; }
+  #zoneLabel { position:fixed; top:calc(52px + env(safe-area-inset-top)); left:50%;
+    transform:translateX(-50%); z-index:5; pointer-events:none; text-align:center;
+    font-size:15px; font-weight:800; letter-spacing:.12em; text-transform:uppercase;
+    color:#f5f7fb; text-shadow:0 2px 8px rgba(0,0,0,.85); }
+  #feed { position:fixed; left:8px; bottom:calc(128px + env(safe-area-inset-bottom)); z-index:5;
+    max-width:min(72vw, 360px); pointer-events:none; display:flex; flex-direction:column; gap:4px; }
+  .feedMsg { background:rgba(13,17,26,.82); border:1px solid #273247; border-radius:9px;
+    padding:5px 9px; font-size:13px; line-height:1.35; word-break:break-word; }
+  .feedMsg b { color:#f0a24a; }
+  .feedMsg.sys { color:#a9bad2; font-style:italic; }
+  #joyBase { position:fixed; left:18px; bottom:calc(20px + env(safe-area-inset-bottom));
+    width:118px; height:118px; border-radius:50%; z-index:6;
+    background:rgba(22,29,43,.55); border:2px solid rgba(120,140,170,.55); }
+  #joyKnob { position:absolute; left:50%; top:50%; width:52px; height:52px; border-radius:50%;
+    transform:translate(-50%,-50%); background:rgba(232,135,30,.9);
+    border:2px solid rgba(255,255,255,.65); box-shadow:0 4px 14px rgba(0,0,0,.5); }
+  .roundBtn { position:fixed; z-index:6; border-radius:50%; border:2px solid rgba(255,255,255,.35);
+    color:#fff; font-weight:800; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.5); }
+  #actionBtn { right:18px; bottom:calc(26px + env(safe-area-inset-bottom)); width:86px; height:86px;
+    background:#e8871e; font-size:15px; display:none; }
+  #shoutBtn { right:114px; bottom:calc(20px + env(safe-area-inset-bottom)); width:54px; height:54px;
+    background:#273247; font-size:22px; }
+  #menuBtn { right:10px; top:calc(46px + env(safe-area-inset-top)); width:46px; height:46px;
+    background:#273247; font-size:20px; }
+  .panel { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom));
+    transform:translateX(-50%); width:min(94vw, 460px); max-height:62vh; overflow-y:auto; z-index:8;
+    background:rgba(15,20,30,.97); border:1px solid #34425c; border-radius:16px; padding:14px;
+    display:none; box-shadow:0 14px 44px rgba(0,0,0,.65); }
+  .panel h2 { font-size:17px; margin-bottom:4px; }
+  .panel p { font-size:13.5px; color:#a9bad2; line-height:1.45; margin-bottom:10px; }
+  .panel .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .actBtn { flex:1 1 46%; background:#1e2939; color:#eef2f9; border:1px solid #3a4a66;
+    border-radius:11px; padding:11px 10px; font-size:14px; font-weight:700; cursor:pointer;
+    text-align:left; line-height:1.3; }
+  .actBtn small { display:block; color:#93a3ba; font-weight:500; font-size:12px; margin-top:2px; }
+  .actBtn:active { background:#2a3a54; }
+  .actBtn:disabled { opacity:.45; }
+  .closeBtn { width:100%; background:#e8871e; color:#fff; border:none; border-radius:11px;
+    padding:12px; font-size:15px; font-weight:800; cursor:pointer; margin-top:4px; }
+  .panel input[type="text"], .panel textarea { width:100%; background:#0d1220; color:#eef2f9;
+    border:1px solid #3a4a66; border-radius:10px; padding:11px; font-size:15px; margin-bottom:8px;
+    user-select:text; -webkit-user-select:text; }
+  .noticeItem { background:#16202f; border:1px solid #2b3a52; border-radius:9px;
+    padding:7px 10px; font-size:13.5px; margin-bottom:6px; word-break:break-word; }
+  .noticeItem b { color:#f0a24a; }
+  #toast { position:fixed; left:50%; top:22%; transform:translate(-50%,-50%) scale(.95); z-index:9;
+    background:rgba(18,24,37,.96); border:1px solid #e8871e; border-radius:14px; padding:13px 18px;
+    font-size:15px; font-weight:700; text-align:center; max-width:88vw; opacity:0;
+    pointer-events:none; transition:opacity .2s, transform .2s; }
+  #toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  #startOverlay { position:fixed; inset:0; z-index:20; display:none; align-items:center;
+    justify-content:center; background:radial-gradient(ellipse at 50% 35%, #1b2638 0%, #0b0e13 70%);
+    padding:18px; }
+  .startCard { width:min(94vw, 420px); background:rgba(16,21,32,.96); border:1px solid #34425c;
+    border-radius:20px; padding:26px 22px; text-align:center; box-shadow:0 18px 54px rgba(0,0,0,.7); }
+  .startCard h1 { font-size:34px; letter-spacing:.04em; }
+  .startCard h1 span { color:#e8871e; }
+  .startCard p { color:#a9bad2; font-size:14px; line-height:1.5; margin:10px 0 16px; }
+  .startCard input[type="text"] { width:100%; background:#0d1220; color:#fff; text-align:center;
+    border:1px solid #3a4a66; border-radius:11px; padding:13px; font-size:17px; font-weight:700;
+    user-select:text; -webkit-user-select:text; }
+  .swatches { display:flex; justify-content:center; gap:10px; margin:16px 0; }
+  .swatch { width:40px; height:40px; border-radius:50%; border:3px solid transparent; cursor:pointer; }
+  .swatch.sel { border-color:#fff; transform:scale(1.12); }
+  #startBtn { width:100%; background:#e8871e; color:#fff; border:none; border-radius:12px;
+    padding:15px; font-size:17px; font-weight:900; cursor:pointer; letter-spacing:.03em; }
+  @media (max-width:560px) { .chip { font-size:12px; padding:3px 7px; } .barWrap { width:48px; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud">
+  <span class="chip" id="nameChip">Inmate</span>
+  <span class="chip" id="statusChip"><span class="dot"></span><span id="statusText">Connecting</span></span>
+  <span class="chip" id="levelChip">Lv 1<span class="barWrap"><span class="bar" id="xpBar" style="width:0%"></span></span></span>
+  <span class="chip" id="cashChip">$0</span>
+  <span class="chip" id="bankChip"><small>Bank</small> $0</span>
+  <span class="chip">HP<span class="barWrap"><span class="bar" id="hpBar" style="width:100%"></span></span></span>
+  <span class="chip">Energy<span class="barWrap"><span class="bar" id="enBar" style="width:100%"></span></span></span>
+  <span class="chip" id="heatChip">Heat 0</span>
+  <span class="chip" id="dayChip">Day 1</span>
+  <span class="chip" id="onlineChip" style="display:none">Online 1</span>
+</div>
+<div id="zoneLabel"></div>
+<div id="feed"></div>
+
+<div id="joyBase"><div id="joyKnob"></div></div>
+<button class="roundBtn" id="actionBtn">ACT</button>
+<button class="roundBtn" id="shoutBtn" title="Shoutbox">💬</button>
+<button class="roundBtn" id="menuBtn" title="Menu / wiki">☰</button>
+
+<div class="panel" id="actionPanel">
+  <h2 id="actionTitle">Zone</h2>
+  <p id="actionDesc"></p>
+  <div id="actionButtons"></div>
+  <button class="closeBtn" data-close="actionPanel">Close</button>
+</div>
+
+<div class="panel" id="shoutPanel">
+  <h2>Shoutbox</h2>
+  <p>Everyone online in the prison hears this.</p>
+  <div class="row">
+    <input type="text" id="shoutInput" maxlength="200" placeholder="Shout something…" autocomplete="off">
+  </div>
+  <div class="row">
+    <button class="actBtn" id="shoutSend">Send shout</button>
+    <button class="actBtn" data-close="shoutPanel">Close</button>
+  </div>
+</div>
+
+<div class="panel" id="menuPanel">
+  <h2>Cell Block V2 — Wiki &amp; Menu</h2>
+  <p><b>Zones:</b> your cell (rest &amp; comfort), jobs wing (laundry, kitchen, workshop),
+  yard (train, spar, hustle), market (buy/sell goods), bank, noticeboard, graveyard, hallways.
+  Crimes pay well but raise <b>Guard Heat</b> — patrols shakedown hot inmates and confiscate cash.
+  Bank savings earn <b>3% interest per real calendar day</b> (6% while Respected), applied once per
+  elapsed day when you open the game. Earn favours from the Warden's errands in the cell block;
+  spend 5 favours to become <b>Respected</b>.</p>
+  <p id="menuStats"></p>
+  <div class="row">
+    <button class="actBtn" id="exportBtn">Export save code<small>Copy your progress to another device</small></button>
+    <button class="actBtn" id="importBtn">Import save code<small>Replace progress from a code</small></button>
+  </div>
+  <textarea id="saveCodeBox" rows="3" placeholder="Save code appears / paste here" style="display:none"></textarea>
+  <button class="closeBtn" data-close="menuPanel">Close</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="startOverlay">
+  <div class="startCard">
+    <h1>CELL BLOCK <span>V2</span></h1>
+    <p>Fresh meat. Pick a name and your colours — your Prisoner ID, progress,
+    cash and cell are saved on this device. When the server is connected,
+    everyone plays in the same prison, live.</p>
+    <input type="text" id="nameInput" maxlength="24" placeholder="Inmate name" autocomplete="off">
+    <div class="swatches" id="swatches"></div>
+    <button id="startBtn">ENTER THE BLOCK</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ===========================================================================
+// Cell Block V2 — standalone client (Web / Windows PWA / Android Capacitor).
+// After deploying server/ to Render, replace the host below with your real
+// Render URL (keep the wss:// scheme). Until then the game runs fully
+// offline and shows "Server not connected yet — playing offline".
+// ===========================================================================
+const SERVER_URL = "wss://YOUR-RENDER-URL.onrender.com";
+const ROOM_ID = "global";
+
+// --- identity & save ---------------------------------------------------------
+function loadOrCreatePlayerId() {
+  let id = null;
+  try { id = localStorage.getItem("cbv2_playerId"); } catch (e) { /* private mode */ }
+  if (!id) {
+    id = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : "p-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    try { localStorage.setItem("cbv2_playerId", id); } catch (e) { /* ignore */ }
+  }
+  return id;
+}
+const playerId = loadOrCreatePlayerId();
+const prisonerNo = playerId.replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase() || "000001";
+
+const SAVE_KEY = "cbv2_save_v1";
+const todayKey = () => {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+};
+function dayDiff(fromKey, toKey) {
+  const a = Date.parse(fromKey + "T00:00:00Z"), b = Date.parse(toKey + "T00:00:00Z");
+  if (isNaN(a) || isNaN(b)) return 0;
+  return Math.round((b - a) / 86400000);
+}
+function defaultSave() {
+  return {
+    name: "", color: "#e8871e", level: 1, xp: 0, cash: 25, bank: 0,
+    hp: 100, energy: 100, heat: 0, favours: 0, respected: false,
+    comfort: 0, wins: 0, losses: 0, jobsDone: 0, crimesDone: 0,
+    inventory: {}, notices: [], startDate: todayKey(), lastInterestDate: todayKey(),
+    x: 6.5, y: 6.5
+  };
+}
+let S = defaultSave();
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) S = Object.assign(defaultSave(), JSON.parse(raw));
+} catch (e) { /* corrupted save: start fresh */ }
+let saveTimer = 0;
+function save(immediate) {
+  const write = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+  if (immediate) { write(); return; }
+  clearTimeout(saveTimer); saveTimer = setTimeout(write, 400);
+}
+
+// Banking: real calendar days only. Interest compounds once per elapsed day.
+function applyDailyInterest() {
+  const days = dayDiff(S.lastInterestDate, todayKey());
+  if (days <= 0) return;
+  if (S.bank > 0) {
+    const rate = S.respected ? 0.06 : 0.03;
+    const before = S.bank;
+    S.bank = Math.round(S.bank * Math.pow(1 + rate, days) * 100) / 100;
+    setTimeout(() => toast("Bank interest: +$" + (S.bank - before).toFixed(2) +
+      " for " + days + " day" + (days > 1 ? "s" : "") + " at " + (rate * 100) + "%/day"), 900);
+  }
+  S.lastInterestDate = todayKey();
+  save(true);
+}
+
+// --- world definition --------------------------------------------------------
+// Tile coordinates. The prison is one open yard of named zones inside walls.
+const WORLD = { w: 40, h: 28 };
+const ZONES = [
+  { id: "cell",    name: "Your Cell",    x: 2,  y: 2,  w: 5,  h: 5,  floor: "#3a4356", desc: "Home sweet home. Rest up, upgrade comfort, check your record." },
+  { id: "block",   name: "Cell Block",   x: 8,  y: 2,  w: 7,  h: 7,  floor: "#333d4f", desc: "Rows of cells. The Warden's office is here — favours and Respected status." },
+  { id: "jobs",    name: "Jobs Wing",    x: 30, y: 2,  w: 8,  h: 8,  floor: "#3d4a3a", desc: "Laundry, kitchen and workshop shifts. Honest cash, steady XP." },
+  { id: "yard",    name: "The Yard",     x: 17, y: 2,  w: 11, h: 10, floor: "#4a4234", desc: "Weights, benches and reputations. Train, spar, or hustle — carefully." },
+  { id: "hallway", name: "Hallways",     x: 2,  y: 11, w: 36, h: 3,  floor: "#2c3444", desc: "Long echoing corridors. Guards patrol here. Quick scores, quick trouble." },
+  { id: "notice",  name: "Noticeboard",  x: 17, y: 15, w: 6,  h: 4,  floor: "#403a2e", desc: "Pinned notes from inmates. Read them, leave your own." },
+  { id: "grave",   name: "Graveyard",    x: 2,  y: 16, w: 10, h: 9,  floor: "#2e3d33", desc: "Quiet. Too quiet. Buried stashes and risky digging." },
+  { id: "market",  name: "Open Market",  x: 25, y: 16, w: 7,  h: 8,  floor: "#46392c", desc: "Stalls and deals. Buy low, sell high, eat well." },
+  { id: "bank",    name: "Bank",         x: 33, y: 16, w: 5,  h: 7,  floor: "#2e3a4a", desc: "Deposit cash where shakedowns can't touch it. 3%/day interest, 6% if Respected." }
+];
+const ITEMS = [
+  { id: "noodles", name: "Noodle Pack", price: 6,  use: "Eat: +30 energy" },
+  { id: "soap",    name: "Soap Bar",    price: 4,  use: "Trade good" },
+  { id: "book",    name: "Library Book", price: 12, use: "Read: +25 XP" },
+  { id: "coffee",  name: "Coffee Tin",  price: 15, use: "Drink: +50 energy, +10 HP" },
+  { id: "poster",  name: "Cell Poster", price: 20, use: "Hang it: +1 comfort" }
+];
+function zoneAt(x, y) {
+  // Smallest matching zone wins (your cell sits inside the block's corner).
+  let best = null;
+  for (const z of ZONES) {
+    if (x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) {
+      if (!best || z.w * z.h < best.w * best.h) best = z;
+    }
+  }
+  return best;
+}
+// Solid props: [x, y, w, h, height, colour, label?]
+const PROPS = [];
+(function buildProps() {
+  // Perimeter cell fronts along the top of the block
+  for (let i = 0; i < 6; i++) PROPS.push([8.3 + i * 1.15, 2.2, 0.95, 0.5, 1.5, "#46536b"]);
+  // Your cell: bunk, desk, poster wall
+  PROPS.push([2.4, 2.4, 1.8, 0.8, 0.55, "#5a6a86"]);
+  PROPS.push([5.2, 2.4, 1.1, 0.7, 0.7, "#6b5636"]);
+  // Yard: weight benches, basketball hoop post, benches
+  PROPS.push([19, 4, 1.6, 0.7, 0.45, "#555f6e"], [23.5, 4, 1.6, 0.7, 0.45, "#555f6e"]);
+  PROPS.push([21.8, 8.6, 0.35, 0.35, 2.2, "#7a4a2a"]);
+  PROPS.push([18.4, 9.6, 1.8, 0.5, 0.4, "#6b5636"], [24.6, 9.6, 1.8, 0.5, 0.4, "#6b5636"]);
+  // Jobs wing machines and counters
+  PROPS.push([30.6, 3, 1.4, 1.1, 1.0, "#7d8aa0"], [32.6, 3, 1.4, 1.1, 1.0, "#7d8aa0"], [34.6, 3, 1.4, 1.1, 1.0, "#8a7d5c"]);
+  PROPS.push([30.6, 7.6, 3.4, 0.8, 0.8, "#6b5636"], [34.8, 7.6, 2.4, 0.8, 0.8, "#5c6e58"]);
+  // Noticeboard itself
+  PROPS.push([19.4, 15.5, 1.6, 0.4, 1.5, "#7a5c33"]);
+  // Graveyard headstones and a dead tree
+  const stones = [[3.4,18],[5.2,17.4],[7.2,18.2],[9.4,17.6],[4.2,20.6],[6.4,21.2],[8.8,20.4],[10.2,22.4],[3.2,23],[6,23.4]];
+  for (const [x, y] of stones) PROPS.push([x, y, 0.55, 0.3, 0.75, "#8b95a5"]);
+  PROPS.push([9.8, 23.2, 0.4, 0.4, 2.4, "#4a3b2c"]);
+  // Market stalls
+  PROPS.push([25.6, 17, 1.8, 1.0, 1.15, "#8a5a2e"], [28.2, 17, 1.8, 1.0, 1.15, "#2e6e6a"], [30.4, 19.6, 1.4, 1.0, 1.15, "#7a3b4f"]);
+  PROPS.push([25.6, 20.8, 1.8, 1.0, 1.15, "#5c6e58"], [28.4, 21.6, 1.8, 1.0, 1.15, "#8a7d2e"]);
+  // Bank counter and vault
+  PROPS.push([33.6, 17, 3.6, 0.8, 1.0, "#3f5878"]);
+  PROPS.push([36.2, 20.6, 1.3, 1.3, 1.7, "#5a6a86"]);
+  // Watchtowers in the corners
+  PROPS.push([0.4, 0.4, 1.2, 1.2, 3.2, "#3c465a"], [38.4, 0.4, 1.2, 1.2, 3.2, "#3c465a"]);
+  PROPS.push([0.4, 26.4, 1.2, 1.2, 3.2, "#3c465a"], [38.4, 26.4, 1.2, 1.2, 3.2, "#3c465a"]);
+})();
+function collides(x, y) {
+  if (x < 1.1 || y < 1.1 || x > WORLD.w - 1.1 || y > WORLD.h - 1.1) return true;
+  for (const p of PROPS) {
+    if (x > p[0] - 0.28 && x < p[0] + p[2] + 0.28 && y > p[1] - 0.28 && y < p[1] + p[3] + 0.28) return true;
+  }
+  return false;
+}
+
+// --- player, guards, remote players ------------------------------------------
+const me = { x: S.x || 6.5, y: S.y || 6.5, dir: "down", moving: false, walkPhase: 0 };
+const guards = [
+  { x: 12, y: 12.5, wp: [[4, 12.5], [20, 12.5], [36, 12.5], [20, 12.5]], i: 0, speed: 1.5, phase: 0 },
+  { x: 22, y: 6, wp: [[18.5, 3.5], [26.5, 3.5], [26.5, 10.5], [18.5, 10.5]], i: 0, speed: 1.25, phase: 2 },
+  { x: 28, y: 20, wp: [[24, 15.5], [37, 15.5], [37, 24.5], [24, 24.5]], i: 0, speed: 1.35, phase: 4 }
+];
+const remotePlayers = new Map(); // playerId -> {x,y,tx,ty,dir,name,color,level,phase}
+let shakedownCooldown = 0;
+
+// --- progression helpers ------------------------------------------------------
+const xpForLevel = (lv) => 80 + (lv - 1) * 60;
+function gainXp(amount) {
+  S.xp += amount;
+  while (S.xp >= xpForLevel(S.level)) {
+    S.xp -= xpForLevel(S.level);
+    S.level += 1;
+    S.hp = Math.min(100, S.hp + 25);
+    toast("LEVEL UP! You are now level " + S.level);
+    feed("You reached level " + S.level + ".", "sys");
+  }
+}
+const money = (n) => "$" + (Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
+function spendEnergy(n) {
+  if (S.energy < n) { toast("Too tired — rest in your cell or eat something."); return false; }
+  S.energy -= n; return true;
+}
+function doCrime(label, basePay, heatGain) {
+  if (!spendEnergy(12)) return;
+  S.crimesDone += 1;
+  const caughtChance = Math.min(0.65, 0.16 + S.heat * 0.012);
+  if (Math.random() < caughtChance) {
+    const fine = Math.min(S.cash, 10 + Math.floor(Math.random() * 25));
+    S.cash -= fine;
+    S.hp = Math.max(5, S.hp - 8);
+    S.heat = Math.max(0, S.heat - 12);
+    toast("Caught! " + label + " went wrong. Fine " + money(fine) + ".");
+    feed("The guards caught you. Fine " + money(fine) + ", heat cooling off.", "sys");
+  } else {
+    const pay = Math.round(basePay * (0.7 + Math.random() * 0.9) * (1 + S.level * 0.04));
+    S.cash += pay;
+    S.heat = Math.min(100, S.heat + heatGain);
+    gainXp(14);
+    toast(label + " paid " + money(pay) + " (Heat +" + heatGain + ")");
+  }
+  refreshHud(); save();
+}
+function doJob(label, pay, xp) {
+  if (!spendEnergy(18)) return;
+  const total = Math.round(pay * (1 + S.level * 0.05) * (0.9 + Math.random() * 0.3));
+  S.cash += total; S.jobsDone += 1;
+  S.heat = Math.max(0, S.heat - 3);
+  gainXp(xp);
+  toast(label + " shift done: +" + money(total));
+  refreshHud(); save();
+}
+
+// --- HUD / feed / toast -------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+let toastTimer = 0;
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+function feed(text, kind, who) {
+  const box = $("feed");
+  const div = document.createElement("div");
+  div.className = "feedMsg" + (kind === "sys" ? " sys" : "");
+  if (who) {
+    const b = document.createElement("b"); b.textContent = who + ": ";
+    div.appendChild(b); div.appendChild(document.createTextNode(text));
+  } else div.textContent = text;
+  box.appendChild(div);
+  while (box.children.length > 5) box.removeChild(box.firstChild);
+  setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 9000);
+}
+function refreshHud() {
+  $("nameChip").textContent = (S.name || "Inmate") + " #" + prisonerNo + (S.respected ? " ★" : "");
+  $("levelChip").firstChild.textContent = "Lv " + S.level + " ";
+  $("xpBar").style.width = Math.min(100, (S.xp / xpForLevel(S.level)) * 100) + "%";
+  $("cashChip").textContent = money(S.cash);
+  $("bankChip").innerHTML = "<small>Bank</small> " + money(S.bank);
+  $("hpBar").style.width = Math.max(0, Math.min(100, S.hp)) + "%";
+  $("enBar").style.width = Math.max(0, Math.min(100, S.energy)) + "%";
+  const heat = $("heatChip");
+  heat.textContent = "Heat " + Math.round(S.heat);
+  heat.classList.toggle("hot", S.heat >= 45);
+  const dayNo = Math.max(1, dayDiff(S.startDate, todayKey()) + 1);
+  $("dayChip").textContent = "Day " + dayNo + " · " + todayKey();
+  const online = remotePlayers.size + 1;
+  $("onlineChip").style.display = netState === "online" ? "" : "none";
+  $("onlineChip").textContent = "Online " + online;
+}
+function setStatus(state, text) {
+  netState = state;
+  const chip = $("statusChip");
+  chip.className = "chip " + state;
+  $("statusText").textContent = text;
+  refreshHud();
+}
+
+// --- zone action panel ---------------------------------------------------------
+let currentZone = null;
+function actButton(label, sub, fn, disabled) {
+  const b = document.createElement("button");
+  b.className = "actBtn";
+  b.innerHTML = "";
+  b.appendChild(document.createTextNode(label));
+  if (sub) { const s = document.createElement("small"); s.textContent = sub; b.appendChild(s); }
+  b.disabled = !!disabled;
+  b.addEventListener("click", () => { fn(); renderActions(); });
+  return b;
+}
+function renderActions() {
+  const z = currentZone;
+  if (!z) return;
+  $("actionTitle").textContent = z.name;
+  $("actionDesc").textContent = z.desc;
+  const box = $("actionButtons");
+  box.innerHTML = "";
+  const row = () => { const r = document.createElement("div"); r.className = "row"; box.appendChild(r); return r; };
+  let r = row();
+
+  if (z.id === "cell") {
+    r.appendChild(actButton("Rest in your bunk", "Restore HP & energy (comfort Lv " + S.comfort + ")", () => {
+      S.hp = Math.min(100, S.hp + 35 + S.comfort * 8);
+      S.energy = Math.min(100, S.energy + 45 + S.comfort * 8);
+      toast("Rested. HP and energy restored."); refreshHud(); save();
+    }));
+    const cost = 40 + S.comfort * 45;
+    r.appendChild(actButton("Upgrade comfort — " + money(cost), "Better bunk, rug, shelf. Resting restores more.", () => {
+      if (S.cash < cost) { toast("Not enough cash."); return; }
+      S.cash -= cost; S.comfort += 1;
+      toast("Cell comfort is now level " + S.comfort + "."); refreshHud(); save();
+    }, S.cash < cost));
+    r = row();
+    r.appendChild(actButton("Check your record", "Level " + S.level + " · Jobs " + S.jobsDone + " · Crimes " + S.crimesDone +
+      " · Spar W/L " + S.wins + "/" + S.losses + " · Favours " + S.favours, () => {
+      toast("Lv " + S.level + " · Jobs " + S.jobsDone + " · Crimes " + S.crimesDone +
+        " · W/L " + S.wins + "/" + S.losses + " · Favours " + S.favours + (S.respected ? " · RESPECTED" : ""));
+    }));
+  }
+  if (z.id === "block") {
+    r.appendChild(actButton("Warden's errand", "Run messages, earn 1 favour (−10 energy)", () => {
+      if (!spendEnergy(10)) return;
+      S.favours += 1; gainXp(8);
+      toast("The Warden nods. Favours: " + S.favours); refreshHud(); save();
+    }));
+    r.appendChild(actButton(S.respected ? "You are Respected ★" : "Become Respected — 5 favours",
+      "6%/day bank interest, guards go easier on you", () => {
+        if (S.respected) { toast("Already Respected."); return; }
+        if (S.favours < 5) { toast("You need 5 favours (have " + S.favours + ")."); return; }
+        S.favours -= 5; S.respected = true;
+        toast("★ RESPECTED. Bank interest is now 6%/day."); refreshHud(); save();
+      }, S.respected || S.favours < 5));
+    r = row();
+    r.appendChild(actButton("Shake down a bunk", "Crime: loot a neighbour's stash (+Heat)", () => doCrime("Bunk shakedown", 22, 10)));
+    r.appendChild(actButton("Chat with inmates", "Hear the latest gossip (+XP)", () => {
+      gainXp(5); toast("Gossip: market prices swing daily, graveyard pays best at high risk.");
+      refreshHud(); save();
+    }));
+  }
+  if (z.id === "jobs") {
+    r.appendChild(actButton("Laundry shift", "Steady pay, −18 energy", () => doJob("Laundry", 16, 12)));
+    r.appendChild(actButton("Kitchen shift", "Better pay, −18 energy", () => doJob("Kitchen", 20, 12)));
+    r = row();
+    r.appendChild(actButton("Workshop shift", "Best pay, −18 energy, more XP", () => doJob("Workshop", 24, 16)));
+    r.appendChild(actButton("Sneak supplies out", "Crime: sell workshop stock (+Heat)", () => doCrime("Supply run", 30, 13)));
+  }
+  if (z.id === "yard") {
+    r.appendChild(actButton("Train on the weights", "+XP, −15 energy", () => {
+      if (!spendEnergy(15)) return;
+      gainXp(18); S.hp = Math.min(100, S.hp + 4);
+      toast("Stronger. +18 XP"); refreshHud(); save();
+    }));
+    r.appendChild(actButton("Spar a rival", "Fight for cash and pride (W/L " + S.wins + "/" + S.losses + ")", () => {
+      if (!spendEnergy(16)) return;
+      const winChance = 0.42 + S.level * 0.02 + (S.hp > 60 ? 0.08 : 0);
+      if (Math.random() < winChance) {
+        const prize = 14 + Math.floor(Math.random() * 20) + S.level * 2;
+        S.wins += 1; S.cash += prize; S.hp = Math.max(5, S.hp - 10); gainXp(16);
+        toast("You win the spar! +" + money(prize));
+      } else {
+        S.losses += 1; S.hp = Math.max(5, S.hp - 18); gainXp(7);
+        toast("You lose the spar. The yard saw that.");
+      }
+      refreshHud(); save();
+    }));
+    r = row();
+    r.appendChild(actButton("Hustle dice game", "Crime: rigged dice (+Heat)", () => doCrime("Dice hustle", 26, 11)));
+    r.appendChild(actButton("Bribe Officer Dale — $30", "Heat drops to zero", () => {
+      if (S.cash < 30) { toast("Dale wants $30. You don't have it."); return; }
+      if (S.heat <= 0) { toast("No heat to clear."); return; }
+      S.cash -= 30; S.heat = 0;
+      toast("Dale pockets it. Heat cleared."); refreshHud(); save();
+    }, S.cash < 30 || S.heat <= 0));
+  }
+  if (z.id === "hallway") {
+    r.appendChild(actButton("Pickpocket a passer-by", "Crime: fast cash (+Heat)", () => doCrime("Pickpocket", 18, 9)));
+    r.appendChild(actButton("Move contraband", "Crime: bigger payoff, bigger heat", () => doCrime("Contraband run", 38, 16)));
+  }
+  if (z.id === "grave") {
+    r.appendChild(actButton("Dig for a buried stash", "Crime: risky, rich (+Heat)", () => doCrime("Stash dig", 44, 15)));
+    r.appendChild(actButton("Pay respects", "Quiet moment. Heat −8, +XP", () => {
+      S.heat = Math.max(0, S.heat - 8); gainXp(6);
+      toast("Peaceful. Heat cooling."); refreshHud(); save();
+    }));
+  }
+  if (z.id === "notice") {
+    const list = document.createElement("div");
+    const notes = S.notices.slice(-6).reverse();
+    if (!notes.length) list.innerHTML = "<p>No notes pinned yet. Be the first.</p>";
+    for (const n of notes) {
+      const d = document.createElement("div");
+      d.className = "noticeItem";
+      const b = document.createElement("b"); b.textContent = n.who + ": ";
+      d.appendChild(b); d.appendChild(document.createTextNode(n.text));
+      list.appendChild(d);
+    }
+    box.appendChild(list);
+    const input = document.createElement("input");
+    input.type = "text"; input.maxLength = 140; input.placeholder = "Pin a note for the block…";
+    box.appendChild(input);
+    r = row();
+    r.appendChild(actButton("Pin note", "Saved here and shouted to everyone online", () => {
+      const text = input.value.trim();
+      if (!text) { toast("Write something first."); return; }
+      S.notices.push({ who: S.name || "Inmate", text });
+      S.notices = S.notices.slice(-30);
+      sendChat("📌 " + text);
+      toast("Note pinned."); save();
+    }));
+  }
+  if (z.id === "market") {
+    for (const item of ITEMS) {
+      const owned = S.inventory[item.id] || 0;
+      const sellPrice = Math.max(1, Math.round(item.price * (0.55 + (dayDiff("2026-01-01", todayKey()) % 5) * 0.12)));
+      r.appendChild(actButton("Buy " + item.name + " — " + money(item.price),
+        item.use + " · owned " + owned + " · sells for " + money(sellPrice), () => {
+          if (S.cash < item.price) { toast("Not enough cash."); return; }
+          S.cash -= item.price;
+          S.inventory[item.id] = owned + 1;
+          toast("Bought " + item.name + "."); refreshHud(); save();
+        }, S.cash < item.price));
+      if (box.querySelectorAll(".actBtn").length % 2 === 0) r = row();
+    }
+    r = row();
+    r.appendChild(actButton("Sell an item", "Sells your most valuable owned item at today's price", () => {
+      let best = null;
+      for (const item of ITEMS) {
+        if ((S.inventory[item.id] || 0) > 0 && (!best || item.price > best.price)) best = item;
+      }
+      if (!best) { toast("Nothing to sell."); return; }
+      const sellPrice = Math.max(1, Math.round(best.price * (0.55 + (dayDiff("2026-01-01", todayKey()) % 5) * 0.12)));
+      S.inventory[best.id] -= 1; S.cash += sellPrice; gainXp(4);
+      toast("Sold " + best.name + " for " + money(sellPrice) + "."); refreshHud(); save();
+    }));
+    r.appendChild(actButton("Use an item", "Eat/drink/read/hang your best usable item", () => {
+      const order = ["coffee", "noodles", "book", "poster"];
+      const id = order.find((k) => (S.inventory[k] || 0) > 0);
+      if (!id) { toast("No usable items. Buy noodles, coffee, a book or a poster."); return; }
+      S.inventory[id] -= 1;
+      if (id === "coffee") { S.energy = Math.min(100, S.energy + 50); S.hp = Math.min(100, S.hp + 10); toast("Coffee! Energy surging."); }
+      if (id === "noodles") { S.energy = Math.min(100, S.energy + 30); toast("Noodles eaten. +30 energy."); }
+      if (id === "book") { gainXp(25); toast("Good read. +25 XP"); }
+      if (id === "poster") { S.comfort += 1; toast("Poster up. Cell comfort level " + S.comfort + "."); }
+      refreshHud(); save();
+    }));
+  }
+  if (z.id === "bank") {
+    r.appendChild(actButton("Deposit all cash", "Safe from shakedowns. Earns " + (S.respected ? "6" : "3") + "%/real day", () => {
+      if (S.cash <= 0) { toast("No cash to deposit."); return; }
+      S.bank = Math.round((S.bank + S.cash) * 100) / 100; S.cash = 0;
+      toast("Deposited. Bank: " + money(S.bank)); refreshHud(); save(true);
+    }, S.cash <= 0));
+    r.appendChild(actButton("Deposit $50", "Keep some cash on you", () => {
+      const amt = Math.min(50, S.cash);
+      if (amt <= 0) { toast("No cash to deposit."); return; }
+      S.cash -= amt; S.bank = Math.round((S.bank + amt) * 100) / 100;
+      toast("Deposited " + money(amt) + "."); refreshHud(); save(true);
+    }, S.cash <= 0));
+    r = row();
+    r.appendChild(actButton("Withdraw $50", "Cash in hand can be confiscated", () => {
+      const amt = Math.min(50, S.bank);
+      if (amt <= 0) { toast("Bank is empty."); return; }
+      S.bank = Math.round((S.bank - amt) * 100) / 100; S.cash += amt;
+      toast("Withdrew " + money(amt) + "."); refreshHud(); save(true);
+    }, S.bank <= 0));
+    r.appendChild(actButton("Withdraw all", "Bank balance " + money(S.bank), () => {
+      if (S.bank <= 0) { toast("Bank is empty."); return; }
+      S.cash += S.bank; S.bank = 0;
+      toast("Withdrew everything."); refreshHud(); save(true);
+    }, S.bank <= 0));
+  }
+}
+function openPanel(id) {
+  for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
+  $(id).style.display = "block";
+}
+function closePanels() {
+  for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
+}
+document.querySelectorAll("[data-close]").forEach((b) =>
+  b.addEventListener("click", () => { $(b.dataset.close).style.display = "none"; }));
+$("actionBtn").addEventListener("click", () => { renderActions(); openPanel("actionPanel"); });
+$("shoutBtn").addEventListener("click", () => { openPanel("shoutPanel"); $("shoutInput").focus(); });
+$("menuBtn").addEventListener("click", () => {
+  $("menuStats").textContent = "Prisoner #" + prisonerNo + " · Level " + S.level +
+    " · Cash " + money(S.cash) + " · Bank " + money(S.bank) + " · Favours " + S.favours +
+    (S.respected ? " · Respected ★" : "") + " · Cell comfort Lv " + S.comfort +
+    " · Jobs " + S.jobsDone + " · Crimes " + S.crimesDone + " · Spar W/L " + S.wins + "/" + S.losses;
+  openPanel("menuPanel");
+});
+$("exportBtn").addEventListener("click", () => {
+  const box = $("saveCodeBox");
+  box.style.display = "block";
+  box.value = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+  box.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(box.value).catch(() => {});
+  toast("Save code ready — copied if your browser allowed it.");
+});
+$("importBtn").addEventListener("click", () => {
+  const box = $("saveCodeBox");
+  if (box.style.display === "none" || !box.value.trim()) {
+    box.style.display = "block"; box.value = ""; box.focus();
+    toast("Paste a save code, then tap Import again.");
+    return;
+  }
+  try {
+    const data = JSON.parse(decodeURIComponent(escape(atob(box.value.trim()))));
+    S = Object.assign(defaultSave(), data);
+    me.x = S.x || 6.5; me.y = S.y || 6.5;
+    applyDailyInterest(); refreshHud(); save(true); closePanels();
+    toast("Save imported. Welcome back, " + (S.name || "inmate") + ".");
+  } catch (e) { toast("That save code didn't parse."); }
+});
+
+// --- multiplayer ---------------------------------------------------------------
+let netState = "connecting";
+let socket = null;
+let reconnectDelay = 2000;
+let reconnectTimer = 0;
+let lastStateSent = 0;
+let lastSentPos = { x: -999, y: -999, dir: "" };
+const serverConfigured = SERVER_URL.indexOf("YOUR" + "-RENDER-URL") === -1;
+
+function connect() {
+  if (!serverConfigured) {
+    setStatus("offline", "Server not connected yet — playing offline");
+    return;
+  }
+  setStatus(socket ? "reconnecting" : "connecting", socket ? "Reconnecting" : "Connecting");
+  let ws;
+  try { ws = new WebSocket(SERVER_URL); }
+  catch (e) { scheduleReconnect(); return; }
+  socket = ws;
+  ws.addEventListener("open", () => {
+    reconnectDelay = 2000;
+    setStatus("online", "Online");
+    ws.send(JSON.stringify({
+      type: "join", roomId: ROOM_ID, playerId,
+      name: S.name || "Inmate", color: S.color, x: me.x, y: me.y, dir: me.dir, level: S.level
+    }));
+    lastSentPos = { x: me.x, y: me.y, dir: me.dir };
+    feed("Connected. You are in the shared prison.", "sys");
+  });
+  ws.addEventListener("message", (event) => {
+    let msg;
+    try { msg = JSON.parse(event.data); } catch (e) { return; }
+    if (msg.type === "welcome" && Array.isArray(msg.players)) {
+      remotePlayers.clear();
+      for (const p of msg.players) upsertRemote(p);
+      refreshHud();
+    } else if (msg.type === "player_joined") {
+      upsertRemote(msg);
+      feed((msg.name || "An inmate") + " entered the block.", "sys");
+      refreshHud();
+    } else if (msg.type === "state") {
+      upsertRemote(msg);
+    } else if (msg.type === "player_left") {
+      const p = remotePlayers.get(msg.playerId);
+      if (p) feed(p.name + " left the block.", "sys");
+      remotePlayers.delete(msg.playerId);
+      refreshHud();
+    } else if (msg.type === "chat") {
+      feed(String(msg.text || "").slice(0, 200), "chat", String(msg.name || "Inmate").slice(0, 24));
+      if (typeof msg.text === "string" && msg.text.indexOf("📌") === 0 && msg.playerId !== playerId) {
+        S.notices.push({ who: String(msg.name || "Inmate").slice(0, 24), text: msg.text.slice(2).trim() });
+        S.notices = S.notices.slice(-30);
+        save();
+      }
+    }
+  });
+  const onDown = () => {
+    if (socket === ws) socket = null;
+    remotePlayers.clear();
+    refreshHud();
+    scheduleReconnect();
+  };
+  ws.addEventListener("close", onDown);
+  ws.addEventListener("error", () => { try { ws.close(); } catch (e) { /* ignore */ } });
+}
+function scheduleReconnect() {
+  if (!serverConfigured) return;
+  setStatus("reconnecting", "Reconnecting");
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(connect, reconnectDelay);
+  reconnectDelay = Math.min(10000, reconnectDelay * 2); // starts at 2s, caps at 10s
+}
+function upsertRemote(p) {
+  if (!p || !p.playerId || p.playerId === playerId) return;
+  const x = Number(p.x) || 0, y = Number(p.y) || 0;
+  const existing = remotePlayers.get(p.playerId);
+  if (existing) {
+    existing.tx = x; existing.ty = y;
+    existing.dir = p.dir || existing.dir;
+    existing.name = String(p.name || existing.name).slice(0, 24);
+    existing.color = /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : existing.color;
+    existing.level = Number(p.level) || existing.level;
+  } else {
+    remotePlayers.set(p.playerId, {
+      x, y, tx: x, ty: y, dir: p.dir || "down",
+      name: String(p.name || "Inmate").slice(0, 24),
+      color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : "#3e9be9",
+      level: Number(p.level) || 1, phase: Math.random() * 6
+    });
+  }
+}
+function sendState(now) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  const moved = Math.abs(me.x - lastSentPos.x) > 0.02 ||
+                Math.abs(me.y - lastSentPos.y) > 0.02 || me.dir !== lastSentPos.dir;
+  const keepalive = now - lastStateSent >= 2000;
+  if ((!moved && !keepalive) || now - lastStateSent < 66) return; // max ~15/sec
+  lastStateSent = now;
+  lastSentPos = { x: me.x, y: me.y, dir: me.dir };
+  socket.send(JSON.stringify({
+    type: "state", playerId, x: me.x, y: me.y, dir: me.dir,
+    name: S.name || "Inmate", color: S.color, level: S.level
+  }));
+}
+function sendChat(text) {
+  const clean = String(text || "").trim().slice(0, 200);
+  if (!clean) return;
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "chat", playerId, text: clean }));
+  } else {
+    feed(clean, "chat", S.name || "Inmate");
+    feed("Offline — shouts reach other players once the server is connected.", "sys");
+  }
+}
+$("shoutSend").addEventListener("click", () => {
+  sendChat($("shoutInput").value);
+  $("shoutInput").value = "";
+  closePanels();
+});
+$("shoutInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("shoutSend").click();
+});
+
+// --- input: keys, joystick, camera drag ---------------------------------------
+const keys = {};
+window.addEventListener("keydown", (e) => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === " " || e.key.toLowerCase() === "e") {
+    if (currentZone) { renderActions(); openPanel("actionPanel"); }
+    e.preventDefault();
+  }
+});
+window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+
+const joy = { active: false, id: null, dx: 0, dy: 0 };
+const joyBase = $("joyBase"), joyKnob = $("joyKnob");
+function joyMove(e) {
+  const rect = joyBase.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  let dx = e.clientX - cx, dy = e.clientY - cy;
+  const len = Math.hypot(dx, dy), max = rect.width / 2 - 6;
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  joy.dx = dx / max; joy.dy = dy / max;
+  joyKnob.style.transform = "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px))";
+}
+joyBase.addEventListener("pointerdown", (e) => {
+  joy.active = true; joy.id = e.pointerId;
+  joyBase.setPointerCapture(e.pointerId);
+  joyMove(e); e.preventDefault();
+});
+joyBase.addEventListener("pointermove", (e) => { if (joy.active && e.pointerId === joy.id) joyMove(e); });
+const joyEnd = (e) => {
+  if (e.pointerId !== joy.id) return;
+  joy.active = false; joy.dx = 0; joy.dy = 0;
+  joyKnob.style.transform = "translate(-50%,-50%)";
+};
+joyBase.addEventListener("pointerup", joyEnd);
+joyBase.addEventListener("pointercancel", joyEnd);
+
+const cam = { ox: 0, oy: 0 };
+const drag = { active: false, id: null, lx: 0, ly: 0, lastTap: 0 };
+const canvas = $("game");
+canvas.addEventListener("pointerdown", (e) => {
+  const now = performance.now();
+  if (now - drag.lastTap < 320) { cam.ox = 0; cam.oy = 0; }
+  drag.lastTap = now;
+  drag.active = true; drag.id = e.pointerId; drag.lx = e.clientX; drag.ly = e.clientY;
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag.active || e.pointerId !== drag.id) return;
+  cam.ox += e.clientX - drag.lx; cam.oy += e.clientY - drag.ly;
+  drag.lx = e.clientX; drag.ly = e.clientY;
+});
+const dragEnd = (e) => { if (e.pointerId === drag.id) drag.active = false; };
+canvas.addEventListener("pointerup", dragEnd);
+canvas.addEventListener("pointercancel", dragEnd);
+
+// --- rendering: isometric prison ----------------------------------------------
+const ctx = canvas.getContext("2d");
+let viewW = 0, viewH = 0, dpr = 1;
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  viewW = window.innerWidth; viewH = window.innerHeight;
+  canvas.width = viewW * dpr; canvas.height = viewH * dpr;
+  canvas.style.width = viewW + "px"; canvas.style.height = viewH + "px";
+}
+window.addEventListener("resize", resize);
+resize();
+
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * f)));
+  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * f)));
+  const b = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
+  return "rgb(" + r + "," + g + "," + b + ")";
+}
+let TW = 64, TH = 32, camX = 0, camY = 0;
+const iso = (x, y, z) => [camX + (x - y) * TW / 2, camY + (x + y) * TH / 2 - (z || 0) * TH];
+function poly(points, fill) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+function drawBox(x, y, w, h, height, color) {
+  const a = iso(x, y + h, 0), b = iso(x + w, y + h, 0), c = iso(x + w, y, 0);
+  const aT = iso(x, y + h, height), bT = iso(x + w, y + h, height),
+        cT = iso(x + w, y, height), dT = iso(x, y, height);
+  poly([a, b, bT, aT], shade(color, 0.72));       // front-left face
+  poly([b, c, cT, bT], shade(color, 0.52));       // front-right face
+  poly([aT, bT, cT, dT], shade(color, 1.12));     // top
+}
+function drawCharacter(x, y, color, name, level, phase, moving, isGuard, isMe) {
+  const [sx, sy] = iso(x, y, 0);
+  const u = TH / 32;
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.ellipse(sx, sy, 13 * u, 6 * u, 0, 0, Math.PI * 2); ctx.fill();
+  const swing = moving ? Math.sin(phase) * 7 * u : 0;
+  const bob = moving ? Math.abs(Math.sin(phase)) * 2.5 * u : 0;
+  // legs
+  ctx.strokeStyle = isGuard ? "#232c3d" : "#39445a";
+  ctx.lineWidth = 6 * u; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(sx - 4 * u, sy - 20 * u - bob); ctx.lineTo(sx - 4 * u + swing, sy - 2 * u);
+  ctx.moveTo(sx + 4 * u, sy - 20 * u - bob); ctx.lineTo(sx + 4 * u - swing, sy - 2 * u);
+  ctx.stroke();
+  // torso
+  ctx.fillStyle = color;
+  const tw = 21 * u, th = 24 * u, tx = sx - tw / 2, ty = sy - 46 * u - bob;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(tx, ty, tw, th, 6 * u); else ctx.rect(tx, ty, tw, th);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.18)";
+  ctx.fillRect(tx, ty + th * 0.42, tw, 3.5 * u);
+  // arms
+  ctx.strokeStyle = shade(color, 0.8); ctx.lineWidth = 5.5 * u;
+  ctx.beginPath();
+  ctx.moveTo(tx + 2 * u, ty + 5 * u); ctx.lineTo(tx - 3 * u - swing * 0.7, ty + 20 * u);
+  ctx.moveTo(tx + tw - 2 * u, ty + 5 * u); ctx.lineTo(tx + tw + 3 * u + swing * 0.7, ty + 20 * u);
+  ctx.stroke();
+  // head + cap
+  ctx.fillStyle = "#e8b98d";
+  ctx.beginPath(); ctx.arc(sx, ty - 9 * u, 9.5 * u, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = isGuard ? "#1d2739" : shade(color, 0.75);
+  ctx.beginPath(); ctx.arc(sx, ty - 12 * u, 9.5 * u, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillRect(sx - 11 * u, ty - 13.5 * u, 22 * u, 3 * u);
+  // name label
+  if (name) {
+    ctx.font = "700 " + Math.max(11, 12 * u) + "px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const label = name + (level ? " · Lv" + level : "");
+    const w = ctx.measureText(label).width + 12;
+    ctx.fillStyle = isMe ? "rgba(232,135,30,.92)" : "rgba(13,17,26,.85)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(sx - w / 2, ty - 42 * u, w, 17 * u, 8 * u);
+    else ctx.rect(sx - w / 2, ty - 42 * u, w, 17 * u);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, sx, ty - 42 * u + 12.5 * u);
+  }
+}
+function draw() {
+  TW = Math.max(40, Math.min(78, viewW / 11));
+  TH = TW / 2;
+  const [px, py] = [(me.x - me.y) * TW / 2, (me.x + me.y) * TH / 2];
+  camX = viewW / 2 - px + cam.ox;
+  camY = viewH / 2 - py + cam.oy + TH * 1.2;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+  grad.addColorStop(0, "#141c2a"); grad.addColorStop(1, "#0b0e13");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, viewW, viewH);
+
+  // ground: zone floors then a tile grid over the whole prison
+  for (const z of ZONES) {
+    poly([iso(z.x, z.y), iso(z.x + z.w, z.y), iso(z.x + z.w, z.y + z.h), iso(z.x, z.y + z.h)], z.floor);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.05)"; ctx.lineWidth = 1;
+  for (let x = 0; x <= WORLD.w; x++) {
+    const a = iso(x, 0), b = iso(x, WORLD.h);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  for (let y = 0; y <= WORLD.h; y++) {
+    const a = iso(0, y), b = iso(WORLD.w, y);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  // zone names on the floor
+  ctx.textAlign = "center";
+  for (const z of ZONES) {
+    const [sx, sy] = iso(z.x + z.w / 2, z.y + 0.55);
+    ctx.font = "800 " + Math.max(10, TW * 0.24) + "px system-ui, sans-serif";
+    ctx.fillStyle = "rgba(255,255,255,.34)";
+    ctx.fillText(z.name.toUpperCase(), sx, sy);
+  }
+  // perimeter walls (back walls first, front walls after entities would hide
+  // the player, so draw low front walls before entities too)
+  drawBox(0, 0, WORLD.w, 0.6, 1.6, "#39445a");
+  drawBox(0, 0, 0.6, WORLD.h, 1.6, "#39445a");
+  drawBox(0, WORLD.h - 0.6, WORLD.w, 0.6, 0.55, "#39445a");
+  drawBox(WORLD.w - 0.6, 0, 0.6, WORLD.h, 0.55, "#39445a");
+
+  // depth-sorted props + characters
+  const drawables = [];
+  for (const p of PROPS) drawables.push({ depth: p[0] + p[2] + p[1] + p[3], fn: () => drawBox(p[0], p[1], p[2], p[3], p[4], p[5]) });
+  for (const g of guards) {
+    drawables.push({ depth: g.x + g.y, fn: () => drawCharacter(g.x, g.y, "#2c4a7c", "Guard", 0, g.phase, true, true, false) });
+  }
+  for (const p of remotePlayers.values()) {
+    const moving = Math.hypot(p.tx - p.x, p.ty - p.y) > 0.03;
+    drawables.push({ depth: p.x + p.y, fn: () => drawCharacter(p.x, p.y, p.color, p.name, p.level, p.phase, moving, false, false) });
+  }
+  drawables.push({ depth: me.x + me.y, fn: () =>
+    drawCharacter(me.x, me.y, S.color, S.name || "Inmate", S.level, me.walkPhase, me.moving, false, true) });
+  drawables.sort((a, b) => a.depth - b.depth);
+  for (const d of drawables) d.fn();
+
+  // soft vignette
+  const vg = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.45,
+                                      viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.75);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.42)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, viewW, viewH);
+}
+
+// --- game loop -----------------------------------------------------------------
+let lastFrame = performance.now();
+let regenAcc = 0;
+function update(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  // movement input: screen-space vector converted to isometric tile space
+  let ix = 0, iy = 0;
+  if (keys["a"] || keys["arrowleft"]) ix -= 1;
+  if (keys["d"] || keys["arrowright"]) ix += 1;
+  if (keys["w"] || keys["arrowup"]) iy -= 1;
+  if (keys["s"] || keys["arrowdown"]) iy += 1;
+  if (joy.active && (Math.abs(joy.dx) > 0.12 || Math.abs(joy.dy) > 0.12)) { ix = joy.dx; iy = joy.dy; }
+  const len = Math.hypot(ix, iy);
+  me.moving = len > 0.05;
+  if (me.moving) {
+    const nx = ix / Math.max(1, len), ny = iy / Math.max(1, len);
+    // screen right = (+x,-y) in tile space; screen down = (+x,+y)
+    const speed = 4.6 * Math.min(1, len);
+    const vx = (nx + ny * 2) * 0.5 * speed;
+    const vy = (-nx + ny * 2) * 0.5 * speed;
+    const stepX = vx * dt, stepY = vy * dt;
+    if (!collides(me.x + stepX, me.y)) me.x += stepX;
+    if (!collides(me.x, me.y + stepY)) me.y += stepY;
+    me.dir = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "right" : "left") : (ny > 0 ? "down" : "up");
+    me.walkPhase += dt * 11;
+    S.x = me.x; S.y = me.y;
+    save();
+  }
+
+  // guards patrol; hot inmates near a guard get shaken down
+  shakedownCooldown = Math.max(0, shakedownCooldown - dt);
+  for (const g of guards) {
+    const [tx, ty] = g.wp[g.i];
+    const dx = tx - g.x, dy = ty - g.y, d = Math.hypot(dx, dy);
+    if (d < 0.15) g.i = (g.i + 1) % g.wp.length;
+    else { g.x += dx / d * g.speed * dt; g.y += dy / d * g.speed * dt; g.phase += dt * 9; }
+    if (S.heat >= 45 && shakedownCooldown <= 0 && Math.hypot(g.x - me.x, g.y - me.y) < 1.15) {
+      shakedownCooldown = 20;
+      const taken = Math.floor(S.cash * (S.respected ? 0.25 : 0.5));
+      S.cash -= taken;
+      S.heat = Math.max(0, S.heat - 35);
+      toast("SHAKEDOWN! Guards confiscated " + money(taken) + ". Bank your cash!");
+      feed("Shakedown — " + money(taken) + " confiscated. Heat cooling.", "sys");
+      refreshHud(); save(true);
+    }
+  }
+
+  // remote players glide toward their latest reported position
+  for (const p of remotePlayers.values()) {
+    const k = Math.min(1, dt * 10);
+    p.x += (p.tx - p.x) * k;
+    p.y += (p.ty - p.y) * k;
+    if (Math.hypot(p.tx - p.x, p.ty - p.y) > 0.03) p.phase += dt * 11;
+  }
+
+  // slow regen + heat decay
+  regenAcc += dt;
+  if (regenAcc >= 2) {
+    regenAcc = 0;
+    let changed = false;
+    if (S.energy < 100) { S.energy = Math.min(100, S.energy + 1); changed = true; }
+    if (S.hp < 100) { S.hp = Math.min(100, S.hp + 0.5); changed = true; }
+    if (S.heat > 0) { S.heat = Math.max(0, S.heat - 0.6); changed = true; }
+    if (changed) { refreshHud(); save(); }
+  }
+
+  // zone context
+  const z = zoneAt(me.x, me.y);
+  if (z !== currentZone) {
+    currentZone = z;
+    $("zoneLabel").textContent = z ? z.name : "";
+    $("actionBtn").style.display = z ? "block" : "none";
+    if (z) $("actionBtn").textContent = "ACT";
+  }
+
+  sendState(now);
+  draw();
+  requestAnimationFrame(update);
+}
+
+// --- boot ----------------------------------------------------------------------
+const SWATCHES = ["#e8871e", "#3e9be9", "#35d07f", "#e0483e", "#9b59d0", "#f2d13d"];
+function boot() {
+  applyDailyInterest();
+  if (!S.name) {
+    const overlay = $("startOverlay");
+    overlay.style.display = "flex";
+    const box = $("swatches");
+    for (const c of SWATCHES) {
+      const d = document.createElement("div");
+      d.className = "swatch" + (c === S.color ? " sel" : "");
+      d.style.background = c;
+      d.addEventListener("click", () => {
+        S.color = c;
+        box.querySelectorAll(".swatch").forEach((s) => s.classList.remove("sel"));
+        d.classList.add("sel");
+      });
+      box.appendChild(d);
+    }
+    $("startBtn").addEventListener("click", () => {
+      S.name = ($("nameInput").value.trim() || "Inmate").slice(0, 24);
+      save(true);
+      overlay.style.display = "none";
+      refreshHud();
+      connect();
+      feed("Welcome to Cell Block V2, " + S.name + ". Prisoner #" + prisonerNo + ".", "sys");
+      feed(serverConfigured ? "Connecting to the shared prison…" :
+        "Playing offline. Set SERVER_URL after the Render hookup to go multiplayer.", "sys");
+    });
+  } else {
+    connect();
+    feed("Welcome back, " + S.name + ".", "sys");
+  }
+  refreshHud();
+  requestAnimationFrame(update);
+  // Re-check interest if the app stays open across midnight.
+  setInterval(() => { applyDailyInterest(); refreshHud(); }, 60000);
+}
+boot();
+
+// PWA: register the offline shell (http/https only; file:// and the Capacitor
+// WebView skip it silently — Capacitor serves from https://localhost, where
+// registration is harmless).
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline shell optional */ });
+  });
+}
+</script>
+</body>
+</html>
