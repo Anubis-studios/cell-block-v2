@@ -122,6 +122,11 @@
   .startCard .tagline { color:#f0a24a; font-weight:800; letter-spacing:.14em;
     text-transform:uppercase; font-size:12px; margin-top:4px; }
   @media (max-width:560px) { .chip { font-size:12px; padding:3px 7px; } .barWrap { width:48px; } }
+  /* Main-menu mode (boot for new players, ALWAYS after logout/session end):
+     landing screen only — no HUD, joystick, buttons, feed or panels. */
+  body.menu-open .hud, body.menu-open #joyBase, body.menu-open .roundBtn,
+  body.menu-open #zoomBtns, body.menu-open #feed, body.menu-open #zoneLabel,
+  body.menu-open .panel { display:none !important; }
 </style>
 </head>
 <body>
@@ -243,8 +248,20 @@ function loadOrCreatePlayerId() {
   }
   return id;
 }
-const playerId = loadOrCreatePlayerId();
-const prisonerNo = playerId.replace(/[^a-z0-9]/gi, "").slice(0, 6).toUpperCase() || "000001";
+const playerId = loadOrCreatePlayerId(); // internal device/presence id only — never shown
+// Account identity is loaded up front so HUD/presence show the real
+// Prisoner ID from the first frame (token restore confirms it with server).
+let account = null; // {prisonerId, token, isOwner, name}
+try { account = JSON.parse(localStorage.getItem("cbv2_account") || "null"); } catch (e) { account = null; }
+if (account && !account.prisonerId) account = null;
+function displayName() {
+  return account ? (account.name || S.name || "Inmate") : "Guest";
+}
+function identityLabel() {
+  return account
+    ? displayName() + " · " + account.prisonerId
+    : "Guest (device save)";
+}
 
 const SAVE_KEY = "cbv2_save_v1";
 const todayKey = () => {
@@ -460,7 +477,7 @@ function feed(text, kind, who) {
   setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 9000);
 }
 function refreshHud() {
-  $("nameChip").textContent = (S.name || "Inmate") + " #" + prisonerNo + (S.respected ? " ★" : "");
+  $("nameChip").textContent = identityLabel() + (account && S.respected ? " ★" : "");
   $("levelChip").firstChild.textContent = "Lv " + S.level + " ";
   $("xpBar").style.width = Math.min(100, (S.xp / xpForLevel(S.level)) * 100) + "%";
   $("cashChip").textContent = money(S.cash);
@@ -610,7 +627,7 @@ function renderActions() {
     r.appendChild(actButton("Pin note", "Saved here and shouted to everyone online", () => {
       const text = input.value.trim();
       if (!text) { toast("Write something first."); return; }
-      S.notices.push({ who: S.name || "Inmate", text });
+      S.notices.push({ who: displayName(), text });
       S.notices = S.notices.slice(-30);
       sendChat("📌 " + text);
       toast("Note pinned."); save();
@@ -685,12 +702,38 @@ function openPanel(id) {
 function closePanels() {
   for (const p of document.querySelectorAll(".panel")) p.style.display = "none";
 }
+function setStartTab(login) {
+  $("tabNew").classList.toggle("sel", !login);
+  $("tabLogin").classList.toggle("sel", !!login);
+  $("startBtn").style.display = login ? "none" : "";
+  $("loginBtn").style.display = login ? "" : "none";
+  $("nameInput").style.display = login ? "none" : "";
+  $("swatches").style.display = login ? "none" : "";
+}
+// Force back to the main menu / landing screen. Used on logout and on
+// session invalidation, on every platform (same client): all panels close,
+// HUD/gameplay UI hides, CELL BLOCK V2 title + New Inmate / Log In shows.
+function showMainMenu(loginTab) {
+  closePanels();
+  document.body.classList.add("menu-open");
+  $("startOverlay").style.display = "flex";
+  if (S.name) $("nameInput").value = S.name;
+  $("startBtn").textContent = S.name
+    ? "ENTER AS GUEST (DEVICE SAVE)"
+    : "CREATE ACCOUNT & ENTER";
+  setStartTab(!!loginTab);
+}
+function enterGame() {
+  document.body.classList.remove("menu-open");
+  $("startOverlay").style.display = "none";
+  refreshHud();
+}
 document.querySelectorAll("[data-close]").forEach((b) =>
   b.addEventListener("click", () => { $(b.dataset.close).style.display = "none"; }));
 $("actionBtn").addEventListener("click", () => { renderActions(); openPanel("actionPanel"); });
 $("shoutBtn").addEventListener("click", () => { openPanel("shoutPanel"); $("shoutInput").focus(); });
 $("menuBtn").addEventListener("click", () => {
-  $("menuStats").textContent = "Prisoner #" + prisonerNo + " · Level " + S.level +
+  $("menuStats").textContent = (account ? "Prisoner ID " + account.prisonerId : "Guest (device save)") + " · Level " + S.level +
     " · Cash " + money(S.cash) + " · Bank " + money(S.bank) + " · Favours " + S.favours +
     (S.respected ? " · Respected ★" : "") + " · Cell comfort Lv " + S.comfort +
     " · Jobs " + S.jobsDone + " · Crimes " + S.crimesDone + " · Spar W/L " + S.wins + "/" + S.losses;
@@ -746,10 +789,13 @@ function connect() {
     ws.send(JSON.stringify({
       type: "join", roomId: ROOM_ID, playerId,
       prisonerId: account ? account.prisonerId : "",
-      name: S.name || "Inmate", color: S.color, x: me.x, y: me.y, dir: dirCode(), level: S.level,
+      name: displayName(), color: S.color, x: me.x, y: me.y, dir: dirCode(), level: S.level,
       appearance: S.appearance
     }));
-    if (account && account.token) ws.send(JSON.stringify({ type: "auth_token", token: account.token }));
+    if (account && account.token) {
+      beginAuthWait(); // server save is source of truth; block stale local sync
+      ws.send(JSON.stringify({ type: "auth_token", token: account.token }));
+    }
     lastSentPos = { x: me.x, y: me.y, dir: dirCode() };
     feed("Connected. You are in the shared prison.", "sys");
   });
@@ -782,6 +828,7 @@ function connect() {
     }
   });
   const onDown = () => {
+    if (ws._intentionalClose) return; // logout reconnect already handled
     if (socket === ws) socket = null;
     remotePlayers.clear();
     refreshHud();
@@ -829,7 +876,7 @@ function sendState(now) {
   socket.send(JSON.stringify({
     type: "state", playerId, x: me.x, y: me.y, dir: dirCode(),
     prisonerId: account ? account.prisonerId : "",
-    name: S.name || "Inmate", color: S.color, level: S.level, appearance: S.appearance
+    name: displayName(), color: S.color, level: S.level, appearance: S.appearance
   }));
 }
 function sendChat(text) {
@@ -838,7 +885,7 @@ function sendChat(text) {
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ type: "chat", playerId, text: clean }));
   } else {
-    feed(clean, "chat", S.name || "Inmate");
+    feed(clean, "chat", displayName());
     feed("Offline — shouts reach other players once the server is connected.", "sys");
   }
 }
@@ -1522,7 +1569,7 @@ function draw() {
   }
   myMesh.group.position.set(wx(me.x), groundHeight(me.x, me.y), wz(me.y));
   myMesh.group.rotation.y = me.heading;
-  setPlate(myMesh, (S.name || "Inmate") + " · Lv" + S.level, true);
+  setPlate(myMesh, displayName() + " · Lv" + S.level, true);
   animateCharacter(myMesh, me.walkPhase, me.moving, dt);
 
   guards.forEach((g, i) => {
@@ -1694,13 +1741,20 @@ function update(now) {
 
 
 // --- accounts, server sync & hub panels -------------------------------------
-let account = null; // {prisonerId, token, isOwner, name}
-try { account = JSON.parse(localStorage.getItem("cbv2_account") || "null"); } catch (e) { account = null; }
 let serverData = { market: null, bounties: [], mail: [], notices: [], gangs: [], roster: [], meta: { banner: "", news: "", events: [] }, audit: [], ownerAccounts: [] };
 let unreadMail = 0;
 let pendingRegister = false;
 let syncTimer = 0;
 let suppressSync = false;
+// True between sending login/register/auth_token and applying the server
+// save from auth_ok. While set, NO local save may be pushed to the server,
+// so a stale device save (e.g. app $25) can never overwrite the account
+// save (e.g. Owner $19) in the gap before the server save lands.
+let awaitingServerSave = false;
+function beginAuthWait() {
+  awaitingServerSave = true;
+  clearTimeout(syncTimer);
+}
 function persistAccount() {
   try {
     if (account) localStorage.setItem("cbv2_account", JSON.stringify(account));
@@ -1712,28 +1766,75 @@ function wsSend(obj) {
   return false;
 }
 function scheduleServerSync() {
-  if (suppressSync || !account || !account.token) return;
+  if (suppressSync || awaitingServerSave || !account || !account.token) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => wsSend({ type: "save", token: account.token, save: S }), 1200);
+  syncTimer = setTimeout(() => {
+    if (!awaitingServerSave && account && account.token) {
+      wsSend({ type: "save", token: account.token, save: S });
+    }
+  }, 1200);
 }
-function syncNow() { if (account && account.token) wsSend({ type: "save", token: account.token, save: S }); }
+// Explicit user action ("Upload device save") may force past the guard;
+// automatic syncs (market render, bounty, transfer) may not.
+function syncNow(force) {
+  if (!account || !account.token) return;
+  if (awaitingServerSave && !force) return;
+  wsSend({ type: "save", token: account.token, save: S });
+}
+function doLogout() {
+  const token = account && account.token;
+  clearTimeout(syncTimer);
+  awaitingServerSave = false;
+  pendingRegister = false;
+  // Invalidate the session server-side first, while the socket is open.
+  if (token) wsSend({ type: "logout", token });
+  account = null;
+  persistAccount(); // removes cbv2_account (token + identity) from storage
+  unreadMail = 0;
+  serverData.mail = [];
+  serverData.ownerAccounts = [];
+  serverData.audit = [];
+  if (serverData.market) serverData.market = null;
+  // Device save (S) stays on this device, now clearly a guest save. It is
+  // never uploaded after logout: scheduleServerSync/syncNow need an account.
+  refreshHud();
+  // Reconnect as an anonymous guest so presence/HUD/chat stop saying the
+  // old inmate name. The old socket is closed intentionally (no backoff).
+  remotePlayers.clear();
+  const old = socket;
+  socket = null;
+  if (old) {
+    old._intentionalClose = true;
+    try { old.close(); } catch (e) { /* ignore */ }
+  }
+  clearTimeout(reconnectTimer);
+  reconnectDelay = 2000;
+  connect();
+  refreshHud();
+  showMainMenu(true); // always back to main menu, Log In tab ready
+  toast("Logged out.");
+}
 function requestAll() {
   for (const t of ["get_market", "get_bounties", "get_mail", "get_notices", "get_gangs", "get_roster", "get_meta"]) wsSend({ type: t });
 }
-function applyServerSave(serverSave, keepLocalIfRicher) {
-  if (!serverSave) return;
-  const localScore = (S.level || 1) * 1000 + (S.cash || 0) + (S.bank || 0);
-  const serverScore = (serverSave.level || 1) * 1000 + (serverSave.cash || 0) + (serverSave.bank || 0);
-  if (keepLocalIfRicher && localScore > serverScore + 500 && S.name) {
-    feed("This device's progress is ahead of the server save — uploading it to your account.", "sys");
-    syncNow();
-    return;
-  }
+function applyServerSave(serverSave) {
+  if (!serverSave) { awaitingServerSave = false; return; }
+  // Server save is the source of truth on login/token-restore/register:
+  // cash/bank/level/etc. replace the device save wholesale, even if the
+  // device save looked "richer". The only way device progress overwrites
+  // the account is registering a NEW account (initialSave) or the explicit
+  // "Upload device save" button. Position is kept local to avoid a teleport.
+  const keep = { x: me.x, y: me.y };
   S = Object.assign(defaultSave(), serverSave);
+  if (account && account.name) S.name = account.name;
   if (!S.appearance) S.appearance = defaultAppearance();
   if (!S.cell) S.cell = defaultSave().cell;
-  me.x = S.x || me.x; me.y = S.y || me.y;
-  suppressSync = true; save(true); suppressSync = false; refreshHud();
+  if (!Array.isArray(S.appearancePresets)) S.appearancePresets = [];
+  S.x = keep.x; S.y = keep.y;
+  me.x = keep.x; me.y = keep.y;
+  suppressSync = true; save(true); suppressSync = false;
+  awaitingServerSave = false; // server save applied; sync may resume
+  refreshHud();
 }
 function defaultAppearance() {
   return { skin: "#e8b98d", hairStyle: "short", hairColor: "#2b2b2b", facialHair: "none",
@@ -1751,7 +1852,7 @@ function onServerMessage(msg) {
     persistAccount();
     if (msg.meta) serverData.meta = msg.meta;
     unreadMail = msg.unreadMail || 0;
-    applyServerSave(msg.save, true);
+    applyServerSave(msg.save);
     if (pendingRegister) {
       pendingRegister = false;
       toast("Registered! Your Prisoner ID is " + msg.prisonerId + " — save it!");
@@ -1762,6 +1863,7 @@ function onServerMessage(msg) {
     }
     if (msg.interestGained > 0) feed("Bank interest credited: +$" + msg.interestGained.toFixed(2), "sys");
     if (serverData.meta.banner) feed(serverData.meta.banner, "sys");
+    enterGame();
     requestAll(); refreshHud(); renderHub(currentHub);
     return true;
   }
@@ -1770,15 +1872,44 @@ function onServerMessage(msg) {
     return true;
   }
   if (msg.type === "result") {
+    if (msg.action === "logout") return true; // doLogout already handled UI
+    if (!msg.ok && (msg.action === "login" || msg.action === "register")) {
+      awaitingServerSave = false;
+      pendingRegister = false;
+    }
+    if (!msg.ok && msg.action === "auth_token") {
+      // Stored token is dead (logged out elsewhere / expired): drop the
+      // stored identity so HUD/presence become Guest instead of a ghost.
+      awaitingServerSave = false;
+      account = null;
+      persistAccount();
+      unreadMail = 0;
+      serverData.mail = [];
+      serverData.ownerAccounts = [];
+      serverData.audit = [];
+      refreshHud();
+      showMainMenu(true);
+    }
+    if (!msg.ok && account && /Session expired|Log in first|Log in to sync/.test(msg.message || "")) {
+      // Session died mid-game (invalidated/expired): same as logout —
+      // drop identity and force the main menu, don't leave a ghost HUD.
+      awaitingServerSave = false;
+      account = null;
+      persistAccount();
+      unreadMail = 0;
+      serverData.mail = [];
+      refreshHud();
+      showMainMenu(true);
+    }
     if (msg.message) toast(msg.message);
     if (msg.ok) requestAll();
     renderHub(currentHub);
     return true;
   }
-  if (msg.type === "market") { serverData.market = msg; if (msg.save) applyServerSave(msg.save, false); renderHub(currentHub); return true; }
+  if (msg.type === "market") { serverData.market = msg; if (msg.save) applyServerSave(msg.save); renderHub(currentHub); return true; }
   if (msg.type === "bounties") { serverData.bounties = msg.bounties || []; renderHub(currentHub); return true; }
   if (msg.type === "mail") { serverData.mail = msg.mail || []; unreadMail = serverData.mail.filter(m => !m.read).length; renderHub(currentHub); return true; }
-  if (msg.type === "mail_new") { unreadMail += 1; toast("New mail from " + (msg.mail.fromName || "someone")); wsSend({ type: "get_mail" }); return true; }
+  if (msg.type === "mail_new") { if (!account) return true; unreadMail += 1; toast("New mail from " + (msg.mail.fromName || "someone")); wsSend({ type: "get_mail" }); return true; }
   if (msg.type === "notices") { serverData.notices = msg.notices || []; renderHub(currentHub); return true; }
   if (msg.type === "gangs") { serverData.gangs = msg.gangs || []; renderHub(currentHub); return true; }
   if (msg.type === "roster") { serverData.roster = msg.roster || []; renderHub(currentHub); return true; }
@@ -1873,8 +2004,8 @@ function renderHub(tab) {
       }));
       note("Your save syncs to the server and follows you across Android, Web and Windows.");
       let r = row();
-      r.appendChild(hubBtn("Sync save now", "Push this device's progress to the server", () => { syncNow(); toast("Syncing…"); }));
-      r.appendChild(hubBtn("Upload device save", "Overwrite server save with this device's", () => { syncNow(); toast("Uploaded."); }));
+      r.appendChild(hubBtn("Sync save now", "Push this device's progress to the server", () => { syncNow(true); toast("Syncing…"); }));
+      r.appendChild(hubBtn("Upload device save", "Overwrite server save with this device's", () => { syncNow(true); toast("Uploaded."); }));
       note("Forgotten your codeword? You're logged in on this device, so you can set a new one now — no old codeword needed.");
       box.appendChild(hubInput("newCode", "New codeword (4+ characters)", "password"));
       box.appendChild(hubInput("newCode2", "Confirm new codeword", "password"));
@@ -1887,10 +2018,9 @@ function renderHub(tab) {
         if (!wsSend({ type: "change_codeword", token: account.token, newCodeword: a })) toast("Offline — try again when Online.");
       }));
       r = row();
-      r.appendChild(hubBtn("Log out", "Progress stays on this device too", () => {
-        wsSend({ type: "logout" }); account = null; persistAccount(); renderHub("account"); toast("Logged out.");
-      }));
+      r.appendChild(hubBtn("Log out", "Ends this session everywhere; device save stays as Guest", doLogout));
     } else {
+      note("You are playing as Guest (device save) — this progress is only on this device and is not uploaded to any account.");
       note(netState === "online"
         ? "Register to claim a Prisoner ID — the FIRST account registered becomes the prison Owner. Registering uploads this device's current progress as your starting server save, so nothing is lost."
         : "Server unreachable right now — you're playing offline with the device save. Register/login when the status shows Online; progress syncs then.");
@@ -1899,14 +2029,16 @@ function renderHub(tab) {
       let r = row();
       r.appendChild(hubBtn("Register new inmate", "Get a Prisoner ID + server save", () => {
         pendingRegister = true;
-        if (!wsSend({ type: "register", name: val("regName") || S.name, codeword: val("regCode"), initialSave: S })) { pendingRegister = false; toast("Offline — try again when Online."); }
+        beginAuthWait();
+        if (!wsSend({ type: "register", name: val("regName") || S.name, codeword: val("regCode"), initialSave: S })) { pendingRegister = false; awaitingServerSave = false; toast("Offline — try again when Online."); }
       }));
       box.appendChild(el("p", "", "Already registered?"));
       box.appendChild(hubInput("loginId", "Prisoner ID or inmate name", "text"));
       box.appendChild(hubInput("loginCode", "Codeword", "password"));
       r = row();
       r.appendChild(hubBtn("Log in", "Pull your server save to this device", () => {
-        if (!wsSend({ type: "login", login: val("loginId"), prisonerId: val("loginId"), codeword: val("loginCode") })) toast("Offline — try again when Online.");
+        beginAuthWait();
+        if (!wsSend({ type: "login", login: val("loginId"), prisonerId: val("loginId"), codeword: val("loginCode") })) { awaitingServerSave = false; toast("Offline — try again when Online."); }
       }));
     }
   }
@@ -2311,7 +2443,7 @@ function drawSurgeonPreview(cv, rot) {
     if (A.facialHair === "goatee") c.fillRect(cx - 6, headY + 12, 12, 16);
   }
   c.fillStyle = "#a9bad2"; c.font = "700 13px system-ui"; c.textAlign = "center";
-  c.fillText((S.name || "Inmate") + " · drag to rotate", cx, 24);
+  c.fillText(displayName() + " · drag to rotate", cx, 24);
 }
 
 // --- boot ----------------------------------------------------------------------
@@ -2319,50 +2451,48 @@ const SWATCHES = ["#e8871e", "#3e9be9", "#35d07f", "#e0483e", "#9b59d0", "#f2d13
 function boot() {
   applyDailyInterest();
   connect();
-  if (!S.name) {
-    const overlay = $("startOverlay");
-    overlay.style.display = "flex";
-    const box = $("swatches");
-    for (const c of SWATCHES) {
-      const d = document.createElement("div");
-      d.className = "swatch" + (c === S.color ? " sel" : "");
-      d.style.background = c;
-      d.addEventListener("click", () => {
-        S.color = c;
-        box.querySelectorAll(".swatch").forEach((s) => s.classList.remove("sel"));
-        d.classList.add("sel");
-      });
-      box.appendChild(d);
-    }
-    const setTab = (login) => {
-      $("tabNew").classList.toggle("sel", !login);
-      $("tabLogin").classList.toggle("sel", login);
-      $("startBtn").style.display = login ? "none" : "";
-      $("loginBtn").style.display = login ? "" : "none";
-      $("nameInput").style.display = login ? "none" : "";
-      $("swatches").style.display = login ? "none" : "";
-    };
-    $("tabNew").addEventListener("click", () => setTab(false));
-    $("tabLogin").addEventListener("click", () => setTab(true));
-    $("loginBtn").addEventListener("click", () => {
-      overlay.style.display = "none";
-      connect();
-      openHub("account");
-      feed("Log in with your Prisoner ID or inmate name + codeword — your save follows you.", "sys");
+  const box = $("swatches");
+  for (const c of SWATCHES) {
+    const d = document.createElement("div");
+    d.className = "swatch" + (c === S.color ? " sel" : "");
+    d.style.background = c;
+    d.addEventListener("click", () => {
+      S.color = c;
+      box.querySelectorAll(".swatch").forEach((s) => s.classList.remove("sel"));
+      d.classList.add("sel");
     });
-    $("startBtn").addEventListener("click", () => {
-      S.name = ($("nameInput").value.trim() || "Inmate").slice(0, 24);
-      save(true);
-      overlay.style.display = "none";
-      refreshHud();
-      connect();
-      feed("Welcome to Cell Block V2, " + S.name + ". Prisoner #" + prisonerNo + ".", "sys");
-      feed(serverConfigured ? "Connecting to the shared prison…" :
-        "Playing offline. Set SERVER_URL after the Render hookup to go multiplayer.", "sys");
-    });
-  } else {
+    box.appendChild(d);
+  }
+  $("tabNew").addEventListener("click", () => setStartTab(false));
+  $("tabLogin").addEventListener("click", () => setStartTab(true));
+  $("loginBtn").addEventListener("click", () => {
+    enterGame();
     connect();
-    feed("Welcome back, " + S.name + ".", "sys");
+    openHub("account");
+    feed("Log in with your Prisoner ID or inmate name + codeword — your save follows you.", "sys");
+  });
+  $("startBtn").addEventListener("click", () => {
+    const typed = $("nameInput").value.trim();
+    if (typed) S.name = typed.slice(0, 24);
+    if (!S.name) S.name = "Inmate";
+    save(true);
+    enterGame();
+    refreshHud();
+    connect();
+    feed(account
+      ? "Welcome back, " + displayName() + " · " + account.prisonerId + "."
+      : "Welcome to Cell Block V2, " + S.name + ". You're playing as Guest (device save) — register or log in via Menu → Account to claim your Prisoner ID.", "sys");
+    feed(serverConfigured ? "Connecting to the shared prison…" :
+      "Playing offline. Set SERVER_URL after the Render hookup to go multiplayer.", "sys");
+  });
+  if (!S.name && !account) {
+    showMainMenu(false);
+  } else {
+    enterGame();
+    connect();
+    feed(account
+      ? "Welcome back, " + displayName() + " · " + account.prisonerId + "."
+      : "Welcome back. You're playing as Guest (device save) — log in via Menu → Account.", "sys");
   }
   $("hubAccountBtn").addEventListener("click", () => openHub("account"));
   $("hubSurgeonBtn").addEventListener("click", () => openHub("surgeon"));
